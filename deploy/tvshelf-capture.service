@@ -1,0 +1,16 @@
+[Unit]
+Description=TV Shelf — watch the television and record what was watched
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/tv-shelf
+EnvironmentFile=%h/.config/tv-shelf/env
+ExecStart=/usr/bin/python3 -m tvshelf.capture --server http://127.0.0.1:8765
+Restart=on-failure
+RestartSec=30
+StandardOutput=append:%h/.local/state/tvshelf/capture.log
+StandardError=append:%h/.local/state/tvshelf/capture.log
+
+[Install]
+WantedBy=default.target

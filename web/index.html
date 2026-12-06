@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TV Shelf — what to watch next</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>TV Shelf</h1>
+      <p id="taste-line">Reading your taste…</p>
+    </div>
+    <nav id="tabs">
+      <button data-view="picked-movie" class="active">Picked for you</button>
+      <button data-view="picked-tv">Series</button>
+      <button data-view="underrated">Underrated</button>
+      <button data-view="catalogue">Your subscriptions</button>
+      <button data-view="history">History</button>
+    </nav>
+  </header>
+
+  <main>
+    <form id="filters">
+      <label>Type
+        <select name="type"><option value="">Films and series</option>
+          <option value="movie">Films</option><option value="tv">Series</option></select>
+      </label>
+      <label>Search <input name="q" type="search" placeholder="Title"></label>
+      <label>Service
+        <select name="provider">
+          <option value="">All services</option>
+          <option>Prime Video</option><option>JioHotstar</option><option>SonyLIV</option>
+          <option>Apple TV+</option><option>YouTube Premium</option>
+        </select>
+      </label>
+      <label>Language
+        <select name="language"><option value="">Hindi and English</option>
+          <option value="hi">Hindi</option><option value="en">English</option></select>
+      </label>
+      <label>Genre
+        <select name="genre" id="genre"><option value="">All genres</option></select>
+      </label>
+      <button type="submit">Apply</button>
+    </form>
+
+    <p id="status" role="status">Loading…</p>
+    <div id="results" class="grid"></div>
+    <div class="paging">
+      <button id="previous" type="button">Previous</button>
+      <span id="page"></span>
+      <button id="next" type="button">Next</button>
+    </div>
+
+    <section class="history">
+      <h2>Watch history</h2>
+      <p class="hint">Netflix and YouTube exports, manual marks and anything the Fire TV agent saw.</p>
+      <ul id="history"></ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>Metadata by TMDB. Availability is for the subscription catalogue; everything else is
+      watchable through the Stremio add-ons.</p>
+  </footer>
+</body>
+</html>

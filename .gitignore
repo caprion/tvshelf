@@ -1,0 +1,10 @@
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+__pycache__/
+*.pyc
+.env
+config.json
+scripts/forbidden-words.local.txt

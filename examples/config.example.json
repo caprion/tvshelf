@@ -1,0 +1,27 @@
+{
+  "host": "127.0.0.1",
+  "port": 8765,
+  "device": "192.0.2.50:5555",
+  "regions": ["IN"],
+  "languages": {"en": "English", "hi": "Hindi"},
+  "subscriptions": [
+    {
+      "name": "Example Streaming",
+      "aliases": ["example streaming"],
+      "extra_aliases": [],
+      "package": "com.example.streaming",
+      "homepage": "https://example.com/",
+      "hosts": ["example.com", "www.example.com"]
+    }
+  ],
+  "addon": {
+    "id": "org.tvshelf.addon",
+    "name": "TV Shelf",
+    "version": "1.0.0",
+    "description": "Personal film and series recommendations, and links to your own streaming subscriptions.",
+    "logo": "",
+    "background": ""
+  },
+  "database": "",
+  "token_file": ""
+}

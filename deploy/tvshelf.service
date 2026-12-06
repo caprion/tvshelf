@@ -1,0 +1,17 @@
+[Unit]
+Description=TV Shelf — catalogue, recommender and Stremio add-on
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/tv-shelf
+EnvironmentFile=%h/.config/tv-shelf/env
+ExecStart=/usr/bin/python3 -m tvshelf.server --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:%h/.local/state/tvshelf/server.log
+StandardError=append:%h/.local/state/tvshelf/server.log
+
+[Install]
+WantedBy=default.target

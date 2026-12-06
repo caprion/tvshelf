@@ -1,0 +1,10 @@
+# One word or phrase per line. Anything listed here makes the release check fail if
+# it appears anywhere in the tree. Keep your copy at
+# scripts/forbidden-words.local.txt — that file is git-ignored.
+#
+# Use it for the names that are yours: hostnames, project names, machine names,
+# people, and the tooling you would rather not be associated with the project.
+#
+# example-host
+# example-project
+# example-person
