@@ -2,7 +2,7 @@
 # Render every view of the interface in a real browser and report what loaded.
 # Usage: check_views.sh [base-url]
 set -u
-base="${1:-http://100.89.222.50:8765}"
+base="${1:-http://127.0.0.1:8765}"
 chrome="$HOME/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome"
 tmp=$(mktemp -d)
 

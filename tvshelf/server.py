@@ -78,7 +78,10 @@ def movies(params: dict[str, list[str]]) -> dict:
         rows = connection.execute(
             f"""SELECT t.*, (SELECT group_concat(provider, ', ')
                    FROM availability a WHERE a.type=t.type AND a.tmdb_id=t.tmdb_id) AS providers,
-               c.seasons AS seasons, c.episodes AS episodes,
+               (SELECT c.seasons FROM candidates c
+                WHERE c.type=t.type AND c.tmdb_id=t.tmdb_id) AS c_seasons,
+               (SELECT c.episodes FROM candidates c
+                WHERE c.type=t.type AND c.tmdb_id=t.tmdb_id) AS c_episodes,
                (SELECT rating FROM preferences p WHERE p.type=t.type AND p.tmdb_id=t.tmdb_id) AS user_rating,
                EXISTS (SELECT 1 FROM watched_titles w WHERE w.type=t.type AND w.tmdb_id=t.tmdb_id) AS watched
                 FROM titles t WHERE {where}
@@ -99,6 +102,10 @@ def movies(params: dict[str, list[str]]) -> dict:
         result["providers"] = [provider.strip() for provider in (result["providers"] or "").split(",")
                                if provider.strip()]
         result["queued"] = (result["type"], result["tmdb_id"]) in queued
+        # The catalogue is built from search results, which do not carry season
+        # counts; the candidate pool does.
+        result["seasons"] = result.get("c_seasons") or result.get("seasons")
+        result["episodes"] = result.get("c_episodes") or result.get("episodes")
     if for_you:
         liked_languages = {row["language"] for row in liked if row["language"]}
         liked_genres = {
