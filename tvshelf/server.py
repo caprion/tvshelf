@@ -16,7 +16,8 @@ from . import addon, db, notice, recommend, tv
 from .config import addon as addon_config, config, subscriptions
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-ASSETS = {"/": "index.html", "/app.js": "app.js", "/style.css": "style.css"}
+ASSETS = {"/": "index.html", "/app.js": "app.js", "/style.css": "style.css",
+          "/favicon.svg": "favicon.svg"}
 
 
 def movies(params: dict[str, list[str]]) -> dict:
