@@ -658,7 +658,18 @@ def queue(connection: sqlite3.Connection, kind: str, limit: int = 60) -> list[di
 
 
 def recommendations(connection: sqlite3.Connection, kind: str, limit: int = 50) -> list[dict]:
-    """The cached ranking, joined with the title details."""
+    """The cached ranking, joined with the title details.
+
+    The cache is a ranking, not a decision. Anything you have judged since it was
+    built — rejected, watched, liked, queued — is filtered out here, so a click
+    takes effect immediately instead of waiting for the next rebuild.
+    """
+    hidden = {(row["type"], row["tmdb_id"]) for row in connection.execute(
+        "SELECT type, tmdb_id FROM preferences WHERE rating IN (-1, 1)")}
+    hidden |= {(row["type"], row["tmdb_id"]) for row in connection.execute(
+        "SELECT type, tmdb_id FROM watched_titles")}
+    hidden |= {(row["type"], row["tmdb_id"]) for row in connection.execute(
+        "SELECT type, tmdb_id FROM watchlist")}
     rows = connection.execute(
         """SELECT r.rank, r.tmdb_id, r.score, r.reason, r.parts, r.generated_at,
                   c.title, c.original_title, c.overview, c.year, c.release_date, c.language, c.genres,
@@ -671,6 +682,8 @@ def recommendations(connection: sqlite3.Connection, kind: str, limit: int = 50) 
     out = []
     queued = queued_ids(connection)
     for row in rows:
+        if (row["type"], row["tmdb_id"]) in hidden:
+            continue
         providers = [r["provider"] for r in connection.execute(
             "SELECT DISTINCT provider FROM availability WHERE type=? AND tmdb_id=?",
             (row["type"], row["tmdb_id"]))]
