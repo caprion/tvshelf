@@ -160,6 +160,8 @@ A recommender with no signals recommends popular films. Give it something:
 
 * Press **Like** or **Not for me** on anything in the browser interface.
 * Press **Mark watched** on what you have seen.
+* Press **Watch later** on anything you want to come back to. It shows up as a
+  *Watch later* row on the television, and drops off the queue when you watch it.
 * Import your real history — see [HISTORY.md](HISTORY.md). This is the single biggest
   improvement you can make: a hundred watched titles beat ten likes by a wide margin.
 

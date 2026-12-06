@@ -54,6 +54,23 @@ one tap away.
 | Picked for you | film, series | the cached ranking, with the reason attached to the description |
 | Underrated films / series | film, series | well rated by the people who voted, not famous |
 | Acclaimed films | film | high rated with a real vote count |
+| Watch later / Watch later (series) | film, series | your queue — things you meant to come back to |
+
+### The watch-later queue
+
+Queue a title in the browser interface, or with:
+
+```sh
+curl -X POST http://127.0.0.1:8765/api/watchlist \
+  -H "Content-Type: application/json" \
+  -d '{"tmdb_id": 680, "type": "movie", "queued": true}'
+```
+
+It appears in the **Watch later** row on the television, newest first. Marking it
+watched — by hand, by import, or by the capture agent — retires it from the queue.
+
+Queued titles are not a taste signal: wanting to watch something is not the same as
+liking it. They are simply kept out of the way of new suggestions.
 
 Every item also carries its metadata, so clicking one opens a normal detail page with
 the poster, the genres, the rating and the list of your services that have it.

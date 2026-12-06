@@ -14,6 +14,8 @@ It does three things:
 3. **Shows up where you actually watch.** The same service publishes a Stremio add-on
    with personal catalogue rows, so the recommendations appear on the television inside
    Stremio, not only in a browser page.
+4. **Remembers what you meant to come back to.** A watch-later queue: queue a film from
+   your phone, find it waiting on the television. Watching it retires it.
 
 Everything runs on one small machine — a spare box, a mini PC, a VPS, a phone that
 never sleeps. No cloud service, no account, no telemetry.
@@ -46,7 +48,7 @@ never sleeps. No cloud service, no account, no telemetry.
 | `tvshelf/capture.py` | watches the Fire TV over ADB and records what was watched |
 | `tvshelf/import_history.py` | imports Netflix, YouTube, Trakt, TMDB, Letterboxd and IMDb history |
 | `tvshelf/evaluate.py` | hides liked titles and measures whether the recommender finds them again |
-| `web/` | a small dark interface for browsing, rating and marking watched |
+| `web/` | a small dark interface for browsing, rating, queueing and marking watched |
 
 Python 3.10 or newer. Standard library only — no dependencies to install, which is
 what lets it run on a Raspberry Pi as happily as on a cloud VM.
