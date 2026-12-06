@@ -18,6 +18,7 @@ let total = 0;
 let requestNumber = 0;
 let supported = new Set();  // the services this household actually has
 let failures = [];         // everything that went wrong, this session and the last few
+let panelHidden = false;   // the user pressed "Hide" and nothing has gone wrong since
 
 function text(tag, value, className) {
   const element = document.createElement(tag);
@@ -36,6 +37,7 @@ function reportError(where, what, detail) {
   const entry = { when: stamp(), where, what, detail: detail || '' };
   failures.unshift(entry);
   failures = failures.slice(0, 50);
+  panelHidden = false;  // something went wrong: show it again
   renderErrors();
   console.error(`[tv-shelf] ${where}: ${what}`, detail || '');
   return entry;
@@ -53,6 +55,9 @@ window.addEventListener('unhandledrejection', event => {
 
 function renderErrors() {
   const count = failures.length;
+  // The panel is open whenever there is something to read, unless it was hidden
+  // on purpose and nothing new has happened since.
+  if (!panelHidden && count > 0) errorPanel.hidden = false;
   errorBadge.hidden = count === 0;
   errorBadge.textContent = count ? `⚠ ${count} error${count > 1 ? 's' : ''}` : '';
   errorBadge.setAttribute('aria-expanded', String(!errorPanel.hidden));
@@ -91,6 +96,7 @@ async function loadServerErrors() {
     }
     failures.sort((left, right) => (left.server === right.server ? 0 : (left.server ? 1 : -1)));
     failures = failures.slice(0, 50);
+    if (failures.length) panelHidden = false;
     const jobs = data.jobs || {};
     const parts = [];
     for (const [name, info] of Object.entries(jobs)) {
@@ -111,6 +117,7 @@ errorBadge.addEventListener('click', () => {
 });
 document.querySelector('#error-close').addEventListener('click', () => {
   errorPanel.hidden = true;
+  panelHidden = true;
   renderErrors();
 });
 document.querySelector('#error-clear').addEventListener('click', async () => {
