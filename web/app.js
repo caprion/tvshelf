@@ -209,7 +209,9 @@ async function load() {
       if (!response.ok) throw new Error(`Request failed (${response.status})`);
       data = await response.json();
       const kind = query.get('type');
-      if (kind) data.results = data.results.filter(item => item.type === kind);
+      if (kind === 'movie' || kind === 'tv') {
+        data.results = data.results.filter(item => item.type === kind);
+      }
       total = data.results.length;
     } else if (view === 'underrated') {
       const response = await fetch('/api/movies?gems=1&for_you=1');

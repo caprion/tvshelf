@@ -21,11 +21,11 @@ ASSETS = {"/": "index.html", "/app.js": "app.js", "/style.css": "style.css"}
 
 def movies(params: dict[str, list[str]]) -> dict:
     kind = params.get("type", ["movie"])[0]
-    if kind not in ("", "movie", "tv"):
+    if kind not in ("", "all", "movie", "tv"):
         raise ValueError("Unknown type")
     conditions = ["EXISTS (SELECT 1 FROM availability a WHERE a.type=t.type AND a.tmdb_id=t.tmdb_id)"]
     values: list[str | int] = []
-    if kind:
+    if kind in ("movie", "tv"):
         conditions.append("t.type=?")
         values.append(kind)
     search = params.get("q", [""])[0].strip()
