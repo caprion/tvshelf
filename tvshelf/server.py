@@ -88,6 +88,8 @@ def movies(params: dict[str, list[str]]) -> dict:
             """SELECT t.language, t.genres FROM titles t
                JOIN preferences p ON p.type=t.type AND p.tmdb_id=t.tmdb_id WHERE p.rating=1"""
         ).fetchall() if for_you else []
+        queued = {(row["type"], row["tmdb_id"]) for row in connection.execute(
+            "SELECT type, tmdb_id FROM watchlist")}
     results = [dict(row) for row in rows]
     # The database stores genres and providers as comma-separated strings; the
     # browser (and every other consumer) wants lists.
@@ -95,6 +97,7 @@ def movies(params: dict[str, list[str]]) -> dict:
         result["genres"] = [genre.strip() for genre in (result["genres"] or "").split(",") if genre.strip()]
         result["providers"] = [provider.strip() for provider in (result["providers"] or "").split(",")
                                if provider.strip()]
+        result["queued"] = (result["type"], result["tmdb_id"]) in queued
     if for_you:
         liked_languages = {row["language"] for row in liked if row["language"]}
         liked_genres = {
