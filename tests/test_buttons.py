@@ -1,0 +1,130 @@
+"""Every button, and what it does to every list.
+
+The rules the interface promises:
+
+* **Like** — the title stops being recommended, but stays in the catalogue.
+* **Not for me** — the title disappears from every list: recommendations, the
+  underrated row, the subscription catalogue, the queue, and the add-on rows.
+* **Mark watched** — it stops being recommended, leaves the queue, and stays in the
+  catalogue marked as watched.
+* **Watch later** — it joins the queue, shows in the add-on's *Watch later* row, and
+  stops being recommended.
+
+These are the rules a household actually notices, so they are tested rather than
+assumed.
+"""
+
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from tvshelf import db, recommend, server
+from tvshelf.config import subscriptions
+
+
+class ButtonTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = TemporaryDirectory()
+        self.original_db = db.DEFAULT_DB
+        db.DEFAULT_DB = Path(self.folder.name) / "buttons.db"
+        self.connection = db.connect()
+        self.provider = next(iter(subscriptions()))
+        now = "2026-01-01T00:00:00+00:00"
+        for tmdb_id, title, rating, votes in ((1, "Liked Film", 8.0, 5000),
+                                              (2, "Rejected Film", 7.5, 4000),
+                                              (3, "Seen Film", 8.5, 9000),
+                                              (4, "Queued Film", 7.8, 3000),
+                                              (5, "Plain Film", 7.0, 2000)):
+            self.connection.execute(
+                """INSERT INTO titles (type, tmdb_id, title, language, year, genres, rating, votes,
+                                       popularity, overview, updated_at)
+                   VALUES ('movie', ?, ?, 'en', 2020, 'Drama, Thriller', ?, ?, 20.0, 'A film.', ?)""",
+                (tmdb_id, title, rating, votes, now))
+            self.connection.execute(
+                "INSERT INTO availability (type, tmdb_id, provider, seen_at) VALUES ('movie', ?, ?, ?)",
+                (tmdb_id, self.provider, now))
+            self.connection.execute(
+                """INSERT INTO candidates (type, tmdb_id, title, genres, rating, votes, popularity, year,
+                                           origin, keywords, overview, updated_at)
+                   VALUES ('movie', ?, ?, 'Drama, Thriller', ?, ?, 20.0, 2020, 'test', 'crime', 'A film.', ?)""",
+                (tmdb_id, title, rating, votes, now))
+        self.connection.commit()
+
+    def tearDown(self):
+        self.connection.close()
+        db.DEFAULT_DB = self.original_db
+        self.folder.cleanup()
+
+    # -- helpers -------------------------------------------------------
+    def catalogue_ids(self, **params):
+        query = {"page": ["1"]}
+        query.update({key: [value] for key, value in params.items()})
+        return {row["tmdb_id"] for row in server.movies(query)["results"]}
+
+    def recommended_ids(self):
+        recommend.generate(self.connection, "movie", limit=50, log=lambda *a: None)
+        return {item["tmdb_id"] for item in recommend.recommendations(self.connection, "movie", 50)}
+
+    def addon_ids(self, catalog_id):
+        from tvshelf import addon
+        return {int(meta["id"].split(":")[1]) for meta in addon.catalog(self.connection, "movie", catalog_id)["metas"]}
+
+    # -- tests ---------------------------------------------------------
+    def test_like_stops_the_recommendations_but_keeps_the_catalogue(self):
+        server.save_preference({"id": 1, "type": "movie", "rating": 1})
+        self.assertNotIn(1, self.recommended_ids())
+        self.assertIn(1, self.catalogue_ids())
+
+    def test_not_for_me_hides_the_title_everywhere(self):
+        server.save_preference({"id": 2, "type": "movie", "rating": -1})
+        self.assertNotIn(2, self.recommended_ids())
+        self.assertNotIn(2, self.catalogue_ids())
+        self.assertNotIn(2, self.catalogue_ids(for_you="1"))
+        self.assertNotIn(2, self.addon_ids("tvshelf-picked"))
+        self.assertNotIn(2, self.addon_ids("tvshelf-hidden"))
+
+    def test_watching_hides_it_from_suggestions_and_the_queue(self):
+        server.save_watchlist({"tmdb_id": 4, "type": "movie", "queued": True})
+        self.assertIn(4, [item["tmdb_id"] for item in server.watchlist()])
+        server.save_watched({"id": 4, "type": "movie", "watched": True})
+        self.assertNotIn(4, [item["tmdb_id"] for item in server.watchlist()])
+        self.assertNotIn(4, self.recommended_ids())
+
+    def test_queue_leaves_the_queue_when_rejected(self):
+        server.save_watchlist({"tmdb_id": 3, "type": "movie", "queued": True})
+        server.save_preference({"id": 3, "type": "movie", "rating": -1})
+        self.assertNotIn(3, [item["tmdb_id"] for item in server.watchlist()])
+
+    def test_queued_titles_are_not_recommended_again(self):
+        server.save_watchlist({"tmdb_id": 4, "type": "movie", "queued": True})
+        self.assertNotIn(4, self.recommended_ids())
+        self.assertIn(4, [item["tmdb_id"] for item in server.watchlist()])
+
+    def test_the_queue_reaches_the_add_on_row(self):
+        server.save_watchlist({"tmdb_id": 4, "type": "movie", "queued": True})
+        self.assertIn(4, self.addon_ids("tvshelf-queue"))
+
+    def test_undo_restores_a_title(self):
+        server.save_preference({"id": 2, "type": "movie", "rating": -1})
+        self.assertNotIn(2, self.catalogue_ids())
+        server.save_preference({"id": 2, "type": "movie", "rating": 1})
+        self.assertIn(2, self.catalogue_ids())
+
+    def test_watched_titles_stay_in_the_catalogue_marked(self):
+        server.save_watched({"id": 3, "type": "movie", "watched": True})
+        rows = {row["tmdb_id"]: row for row in server.movies({"page": ["1"]})["results"]}
+        self.assertIn(3, rows)
+        self.assertTrue(rows[3]["watched"])
+
+    def test_the_filters_still_work(self):
+        self.assertEqual(self.catalogue_ids(provider=self.provider), {1, 2, 3, 4, 5})
+        self.assertEqual(self.catalogue_ids(q="Rejected"), {2})
+        self.assertEqual(self.catalogue_ids(genre="Thriller"), {1, 2, 3, 4, 5})
+        with self.assertRaises(ValueError):
+            self.catalogue_ids(provider="Not A Provider")
+        with self.assertRaises(ValueError):
+            self.catalogue_ids(language="zz")
+
+
+if __name__ == "__main__":
+    unittest.main()

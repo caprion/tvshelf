@@ -622,7 +622,11 @@ def generate(connection: sqlite3.Connection, kind: str, limit: int = 100, log=pr
     scored = [score_candidate(connection, profile, row, store, positive_centroid, negative_centroid, index)
               for row in rows]
     scored = _finalize(scored, profile)
-    scored = [item for item in scored if item.score > 0]
+    # Titles you have already judged are not suggestions: rejected, watched, liked
+    # or queued. The penalties are a second line of defence, not the mechanism.
+    excluded = profile.disliked | profile.seen | profile.liked | profile.queued
+    scored = [item for item in scored
+              if item.score > 0 and (item.row["type"], item.row["tmdb_id"]) not in excluded]
     scored.sort(key=lambda item: -item.score)
     picked = diversify(scored, limit)
     stamp = now_iso()

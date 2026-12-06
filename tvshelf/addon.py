@@ -187,8 +187,17 @@ def catalog(connection, kind: str, catalog_id: str) -> dict:
     recommender has learned anything.
     """
     metas: list[dict] = []
+    rejected = {(row["type"], row["tmdb_id"]) for row in connection.execute(
+        "SELECT type, tmdb_id FROM preferences WHERE rating=-1")}
+
+    def rejected_row(row) -> bool:
+        """Nothing the household rejected appears in any row."""
+        return (kind, row["tmdb_id"]) in rejected
+
     if catalog_id.startswith("tvshelf-picked"):
         for item in recommend.recommendations(connection, kind, limit=60):
+            if rejected_row(item):
+                continue
             entry = _meta_for(connection, kind, item["tmdb_id"])
             if entry:
                 entry["description"] = (entry.get("description") or "") + \
@@ -200,11 +209,15 @@ def catalog(connection, kind: str, catalog_id: str) -> dict:
                AND (popularity IS NULL OR popularity < 28)
                ORDER BY rating DESC, votes DESC LIMIT 60""", (kind,)).fetchall()
         for row in rows:
+            if rejected_row(row):
+                continue
             entry = _meta_for(connection, kind, row["tmdb_id"])
             if entry:
                 metas.append(entry)
     elif catalog_id.startswith("tvshelf-queue") or catalog_id.startswith("watchlist"):
         for item in recommend.queue(connection, kind, limit=60):
+            if rejected_row(item):
+                continue
             entry = _meta_for(connection, kind, item["tmdb_id"])
             if entry:
                 metas.append(entry)
@@ -213,6 +226,8 @@ def catalog(connection, kind: str, catalog_id: str) -> dict:
             "SELECT * FROM candidates WHERE type=? AND rating >= 7.5 AND votes >= 500"
             " ORDER BY rating DESC LIMIT 60", (kind,)).fetchall()
         for row in rows:
+            if (kind, row["tmdb_id"]) in rejected:
+                continue
             entry = _meta_for(connection, kind, row["tmdb_id"])
             if entry:
                 metas.append(entry)

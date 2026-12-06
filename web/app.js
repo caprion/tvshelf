@@ -11,7 +11,7 @@ let view = 'picked-movie';
 let page = 1;
 let total = 0;
 let requestNumber = 0;
-const supported = new Set(['Prime Video', 'JioHotstar', 'SonyLIV', 'Apple TV+']);
+let supported = new Set();  // the services this household actually has
 
 function text(tag, value, className) {
   const element = document.createElement(tag);
@@ -27,6 +27,26 @@ async function loadQueueCount() {
     document.querySelector('#queue-count').textContent = data.results.length ? `(${data.results.length})` : '';
   } catch (error) {
     /* the count is a nicety */
+  }
+}
+
+async function loadSubscriptions() {
+  try {
+    const response = await fetch('/api/subscriptions');
+    const data = await response.json();
+    supported = new Set(data.results || []);
+    const select = document.querySelector('#provider');
+    const current = select.value;
+    select.innerHTML = '<option value="">All services</option>';
+    for (const name of supported) {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      select.append(option);
+    }
+    select.value = current;
+  } catch (error) {
+    /* the buttons fall back to no services */
   }
 }
 
@@ -259,6 +279,7 @@ previous.addEventListener('click', () => { if (page > 1) { page--; load(); } });
 next.addEventListener('click', () => { if (page * 48 < total) { page++; load(); } });
 
 showView(location.hash.slice(1) || 'picked-movie');
+loadSubscriptions();
 loadHistory();
 loadTaste();
 loadQueueCount();

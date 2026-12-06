@@ -47,6 +47,12 @@ def movies(params: dict[str, list[str]]) -> dict:
         values.append(f"%,{genre},%")
     gems = params.get("gems", [""])[0] == "1"
     for_you = params.get("for_you", [""])[0] == "1"
+    # A title the household rejected is not shown again, anywhere. The catalogue is
+    # a browse list, not an archive of what you refused.
+    if params.get("include_rejected", [""])[0] != "1":
+        conditions.append(
+            "NOT EXISTS (SELECT 1 FROM preferences p WHERE p.type=t.type AND p.tmdb_id=t.tmdb_id AND p.rating=-1)"
+        )
     if for_you:
         conditions.append(
             "NOT EXISTS (SELECT 1 FROM preferences p WHERE p.type=t.type AND p.tmdb_id=t.tmdb_id AND p.rating=-1)"
@@ -126,6 +132,9 @@ def save_preference(payload: object) -> None:
                    ON CONFLICT(type, tmdb_id) DO UPDATE SET rating=excluded.rating, updated_at=excluded.updated_at""",
                 (kind, payload["id"], rating, datetime.now(timezone.utc).isoformat(timespec="seconds")),
             )
+            if rating == -1:
+                # "Not for me" wins over "watch later".
+                connection.execute("DELETE FROM watchlist WHERE type=? AND tmdb_id=?", (kind, payload["id"]))
 
 
 def history() -> list[dict]:
@@ -297,6 +306,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             body = recommendations(kind, max(1, min(limit, 200)))
             self.send_data(200, "application/json", json.dumps(body).encode(), cors=True)
+        elif path.path == "/api/subscriptions":
+            self.send_data(200, "application/json",
+                           json.dumps({"results": sorted(subscriptions())}).encode(), cors=True)
         elif path.path == "/api/watchlist":
             self.send_data(200, "application/json", json.dumps({"results": watchlist()}).encode(), cors=True)
         elif path.path == "/api/taste":
