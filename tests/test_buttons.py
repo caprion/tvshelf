@@ -176,3 +176,33 @@ class TypeFilterTests(unittest.TestCase):
     def test_an_unknown_type_is_refused(self):
         with self.assertRaises(ValueError):
             self.ids(type="film")
+
+
+class ApiShapeTests(unittest.TestCase):
+    """The browser expects lists; the database stores strings."""
+
+    def setUp(self):
+        self.folder = TemporaryDirectory()
+        self.original_db = db.DEFAULT_DB
+        db.DEFAULT_DB = Path(self.folder.name) / "shape.db"
+        self.connection = db.connect()
+        self.connection.execute(
+            """INSERT INTO titles (type, tmdb_id, title, language, year, genres, rating, votes,
+                                   popularity, overview, updated_at)
+               VALUES ('movie', 1, 'A Film', 'en', 2020, 'Drama, Thriller, Crime', 7.5, 900, 20.0, 'A film.', 'now')""")
+        self.connection.execute(
+            "INSERT INTO availability (type, tmdb_id, provider, seen_at) VALUES ('movie', 1, 'Example', 'now')")
+        self.connection.commit()
+
+    def tearDown(self):
+        self.connection.close()
+        db.DEFAULT_DB = self.original_db
+        self.folder.cleanup()
+
+    def test_genres_and_providers_are_lists(self):
+        rows = server.movies({"page": ["1"], "type": ["movie"]})["results"]
+        self.assertIsInstance(rows[0]["genres"], list)
+        self.assertIsInstance(rows[0]["providers"], list)
+        self.assertEqual(rows[0]["genres"], ["Drama", "Thriller", "Crime"])
+        self.assertEqual(rows[0]["providers"], ["Example"])
+        self.assertIsInstance(rows[0]["queued"], bool)
