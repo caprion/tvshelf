@@ -36,16 +36,23 @@ STOP = {
 
 # Fields that carry the most signal per token, so a name in the plot does not drown
 # out the keyword list.
+import os
+
+
+def _weight(name: str, default: float) -> float:
+    return float(os.environ.get(f"TVSHELF_W_{name.upper()}", default))
+
+
 FIELD_WEIGHTS = {
-    "genres": 3.0,
-    "keywords": 2.5,
-    "directors": 2.0,
-    "writers": 1.5,
-    "creators": 2.0,
-    "starring": 1.5,
-    "collection": 2.0,
-    "overview": 1.0,
-    "title": 1.5,
+    "genres": _weight("genres", 2.0),
+    "keywords": _weight("keywords", 2.0),
+    "directors": _weight("directors", 2.0),
+    "writers": _weight("writers", 1.5),
+    "creators": _weight("creators", 2.0),
+    "starring": _weight("starring", 1.0),
+    "collection": _weight("collection", 2.0),
+    "overview": _weight("overview", 1.5),
+    "title": _weight("title", 1.5),
 }
 
 
@@ -67,33 +74,70 @@ def profile_parts(row) -> list[tuple[str, str]]:
     return parts
 
 
-def documents(connection: sqlite3.Connection) -> dict[tuple[str, int], dict[str, float]]:
-    """Every candidate as a bag of weighted terms."""
-    docs: dict[tuple[str, int], dict[str, float]] = {}
+def documents(connection: sqlite3.Connection) -> dict[tuple[str, int], dict[str, dict[str, float]]]:
+    """Every candidate as a bag of weighted terms, one bag per field."""
+    docs: dict[tuple[str, int], dict[str, dict[str, float]]] = {}
     for row in connection.execute("SELECT * FROM candidates"):
-        counts: Counter[str] = Counter()
+        fields: dict[str, dict[str, float]] = {}
         for field, text in profile_parts(row):
-            weight = FIELD_WEIGHTS.get(field, 1.0)
+            counts: Counter[str] = Counter()
             for word in tokenize(text):
-                counts[word] += weight
-        docs[(row["type"], row["tmdb_id"])] = dict(counts)
+                counts[word] += 1
+            if counts:
+                fields[field] = dict(counts)
+        docs[(row["type"], row["tmdb_id"])] = fields
     return docs
 
 
 def build_index(connection: sqlite3.Connection):
-    """TF-IDF vectors for every candidate, plus the inverse document frequency."""
+    """TF-IDF vectors for every candidate, plus the inverse document frequency.
+
+    Three details matter more than they look:
+
+    * **The inverse document frequency has no floor.** Words that appear in most
+      titles ("film", "story", "series", "life") describe nothing, so they must
+      contribute almost nothing. A floor of 1 leaves them loud enough to make every
+      pair of titles look slightly similar.
+    * **Words in more than half the corpus are dropped outright.** They are noise,
+      and carrying them makes the vectors bigger for no gain.
+    * **Each field is normalised before the fields are combined** (the BM25F
+      idea). A plot is a hundred words long and the genre list is five, so without
+      this the plot decides every comparison and the genres — which are the
+      strongest taste signal there is — get drowned out.
+    """
     docs = documents(connection)
     document_frequency: Counter[str] = Counter()
-    for terms in docs.values():
-        for term in terms:
-            document_frequency[term] += 1
+    for fields in docs.values():
+        for terms in fields.values():
+            for term in terms:
+                document_frequency[term] += 1
     total = max(1, len(docs))
-    idf = {term: math.log((total + 1) / (count + 1)) + 1.0 for term, count in document_frequency.items()}
+    ceiling = total * 0.5
+    idf = {}
+    for term, count in document_frequency.items():
+        if count > ceiling:
+            continue
+        # BM25's inverse document frequency: always positive, zero for a term that
+        # appears in every document.
+        idf[term] = math.log(1.0 + (total - count + 0.5) / (count + 0.5))
     vectors: dict[tuple[str, int], dict[str, float]] = {}
-    for key, terms in docs.items():
-        vector = {term: (count * idf[term]) ** 0.5 for term, count in terms.items()}
-        norm = math.sqrt(sum(value * value for value in vector.values())) or 1.0
-        vectors[key] = {term: value / norm for term, value in vector.items()}
+    for key, fields in docs.items():
+        combined: dict[str, float] = defaultdict(float)
+        for field, terms in fields.items():
+            weight = FIELD_WEIGHTS.get(field, 1.0)
+            partial = {}
+            for term, count in terms.items():
+                idf_weight = idf.get(term)
+                if idf_weight is None:
+                    continue
+                partial[term] = (count * idf_weight) ** 0.5
+            norm = math.sqrt(sum(value * value for value in partial.values()))
+            if not norm:
+                continue
+            for term, value in partial.items():
+                combined[term] += weight * value / norm
+        norm = math.sqrt(sum(value * value for value in combined.values())) or 1.0
+        vectors[key] = {term: value / norm for term, value in combined.items()}
     return vectors, idf
 
 

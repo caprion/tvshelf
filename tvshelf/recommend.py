@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sqlite3
 from dataclasses import dataclass, field
 from collections import Counter
@@ -33,13 +34,23 @@ from datetime import datetime, timezone
 
 from . import embed, text
 
-W_SIMILARITY = 0.42
+W_SIMILARITY = 0.44
 W_QUALITY = 0.20
 W_GENRE = 0.13
 W_AVAILABILITY = 0.06
 W_POPULARITY = 0.07
-W_FRESHNESS = 0.05
+W_FRESHNESS = 0.03
 W_LANGUAGE = 0.05
+
+# How sharply the taste signal separates candidates. 1.0 spreads it evenly; higher
+# values pull the closest matches further ahead. Measured, not guessed - see
+# docs/ALGORITHM.md.
+TASTE_GAMMA = float(os.environ.get("TVSHELF_TASTE_GAMMA", "1.0"))
+# How the taste signal is spread across the catalogue. "linear" stretches it against
+# the best match; "rank" spreads it evenly by percentile. Measured on a fixed
+# 90-title history: linear finds 6 of 80 hidden titles in the top 20 and a median
+# rank of 70, rank finds 3 and a median of 112. See docs/ALGORITHM.md.
+TASTE_MODE = os.environ.get("TVSHELF_TASTE_MODE", "linear")
 
 BAYES_COUNT = 1500.0
 BAYES_RATING = 6.8
@@ -433,29 +444,30 @@ def score_candidate(connection, profile: TasteProfile, row,
             best_negative = (sim, tmdb_id, type_)
     token_similarity = max(0.0, best_positive[0] - 0.6 * best_negative[0])
 
+    # The similarities are kept raw, on their own scale, and stretched later.
+    # Squashing a cosine from [-1, 1] onto [0, 1] here would leave the semantic
+    # signal with a spread of about 0.17, which a crude heuristic like freshness
+    # (spread 1.0) would then outrank: the recommender would quietly become a
+    # "new and famous" list with a garnish of taste.
     semantic = 0.0
     nearest_score = 0.0
     key = (row["type"], row["tmdb_id"])
     if index is not None:
-        positive = index.cosine_to(key, index.positive_centroid)
+        semantic = index.cosine_to(key, index.positive_centroid)
         negative = index.cosine_to(key, index.negative_centroid)
         nearest = index.nearest(key, profile.positive)
         if nearest is not None:
             nearest_score = nearest[2]
-        semantic = max(0.0, min(1.0, (positive - 0.6 * negative + 1) / 2))
+        semantic = max(0.0, semantic - 0.6 * negative)
     if store is not None:
         positive = store.cosine_to(key, positive_centroid)
-        negative = store.cosine_to(key, negative_centroid)
         nearest = store.nearest(key, profile.positive_vectors)
         if nearest is not None and nearest[2] > nearest_score:
             nearest_score = nearest[2]
-        semantic = max(semantic, max(0.0, min(1.0, (positive - 0.6 * negative + 1) / 2)))
-    if semantic:
-        # The best single match matters more than the centroid: "like this one" is a
-        # stronger claim than "like the average of everything you liked".
-        taste_similarity = 0.45 * nearest_score + 0.20 * semantic + 0.35 * token_similarity
-    else:
-        taste_similarity = token_similarity
+        semantic = max(semantic, max(0.0, positive))
+    # The best single match matters more than the centroid: "like this one" is a
+    # stronger claim than "like the average of everything you liked".
+    taste_similarity = 0.45 * nearest_score + 0.20 * semantic + 0.35 * token_similarity
 
     quality = min(1.0, bayesian(row["rating"], row["votes"]) / 10.0)
     genre = (_genre_affinity(row["genres"] or "", profile) + 1) / 2
@@ -492,16 +504,45 @@ def _finalize(scored: list[Scored], profile: TasteProfile) -> list[Scored]:
     """
     if not scored:
         return scored
-    best_taste = max((item.parts["taste"] for item in scored), default=0.0)
-    scale = 1.0 / best_taste if best_taste > 0.05 else 0.0
+    # The taste signal is normalised against the best match in this candidate set.
+    #
+    # The raw similarities live in a narrow band (a good match is ~0.3, a random
+    # title ~0.06), and they are squashed further if a cosine is mapped from
+    # [-1, 1] onto [0, 1] first. Left alone, quality and freshness would outrank
+    # taste and the ranking would quietly become "new and famous". Stretching
+    # against the best match puts the closest matches where they belong.
+    # TVSHELF_TASTE_MODE=rank spreads the signal evenly by percentile instead.
+    tastes = sorted(item.parts["taste"] for item in scored)
+    spread = (tastes[int(len(tastes) * 0.95)] - tastes[len(tastes) // 2]) if tastes else 0.0
+    has_signal = spread > 0.02
+    if has_signal and tastes:
+        if TASTE_MODE == "linear":
+            best = max(tastes)
+            for item in scored:
+                item.parts["taste_rank"] = min(1.0, item.parts["taste"] / best) if best else 0.0
+        else:
+            ordered = sorted(range(len(scored)), key=lambda index: scored[index].parts["taste"])
+            total = max(1, len(ordered) - 1)
+            for position, index in enumerate(ordered):
+                # ordered is ascending, so position 0 is the weakest and the last is
+                # the strongest: the percentile is the fraction of the catalogue beaten.
+                percentile = position / total
+                scored[index].parts["taste_rank"] = percentile ** TASTE_GAMMA
+    scale = 1.0 if has_signal else 0.0
+    cold = profile.is_cold
     for item in scored:
-        taste = min(1.0, item.parts["taste"] * scale) if scale else 0.0
+        taste = item.parts.get("taste_rank", 0.0) if scale else 0.0
         key = (item.row["type"], item.row["tmdb_id"])
+        # With no taste signal yet, quality leads and popularity is damped: a
+        # cold household is better served by "critically acclaimed" than by
+        # "what everyone is watching this week".
+        popularity = item.parts["popularity"] * (0.5 if cold else 1.0)
+        quality = item.parts["quality"] * (1.1 if cold else 1.0)
         score = (W_SIMILARITY * taste
-                 + W_QUALITY * item.parts["quality"]
+                 + W_QUALITY * min(1.0, quality)
                  + W_GENRE * item.parts["genre"]
                  + W_AVAILABILITY * item.parts["availability"]
-                 + W_POPULARITY * item.parts["popularity"]
+                 + W_POPULARITY * popularity
                  + W_FRESHNESS * item.parts["freshness"]
                  + W_LANGUAGE * item.parts["language"])
         if key in profile.seen:
@@ -513,6 +554,7 @@ def _finalize(scored: list[Scored], profile: TasteProfile) -> list[Scored]:
         if key in profile.queued:
             score -= QUEUE_PENALTY
         item.parts["taste_scaled"] = round(taste, 3)
+        item.parts["taste_raw"] = round(item.parts["taste"], 3)
         item.score = score
     return scored
 
@@ -563,8 +605,13 @@ def explain(connection: sqlite3.Connection, profile: TasteProfile, row, scored: 
     return "Picked for you"
 
 
-def diversify(scored: list[Scored], limit: int) -> list[Scored]:
-    """Greedy MMR: keep the row varied rather than 24 variations of one theme."""
+def diversify(scored: list[Scored], limit: int, index: "TextIndex | None" = None) -> list[Scored]:
+    """Greedy MMR: keep the row varied rather than 24 variations of one theme.
+
+    Redundancy is measured in text space when the vectors are available, so two
+    films with different genres but the same story are still recognised as
+    redundant, and a row of one idea does not happen under a different name.
+    """
     chosen: list[Scored] = []
     pool = list(scored)
     while pool and len(chosen) < limit:
@@ -572,7 +619,14 @@ def diversify(scored: list[Scored], limit: int) -> list[Scored]:
         for candidate in pool:
             redundancy = 0.0
             for already in chosen:
-                redundancy = max(redundancy, similarity(candidate.tokens, already.tokens))
+                value = 0.0
+                if index is not None:
+                    value = index.cosine_to(
+                        (candidate.row["type"], candidate.row["tmdb_id"]),
+                        index.vectors.get((already.row["type"], already.row["tmdb_id"])))
+                else:
+                    value = similarity(candidate.tokens, already.tokens)
+                redundancy = max(redundancy, value)
             value = MMR_LAMBDA * candidate.score - (1 - MMR_LAMBDA) * redundancy
             if value > best_value:
                 best, best_value = candidate, value
@@ -628,7 +682,7 @@ def generate(connection: sqlite3.Connection, kind: str, limit: int = 100, log=pr
     scored = [item for item in scored
               if item.score > 0 and (item.row["type"], item.row["tmdb_id"]) not in excluded]
     scored.sort(key=lambda item: -item.score)
-    picked = diversify(scored, limit)
+    picked = diversify(scored, limit, index=index)
     stamp = now_iso()
     with connection:
         connection.execute("DELETE FROM recommendations WHERE type=?", (kind,))

@@ -75,6 +75,7 @@ Then, in [docs/](docs/):
 | [STREMIO.md](docs/STREMIO.md) | installing the add-on on a Fire TV, on the web, on a phone |
 | [TAILSCALE.md](docs/TAILSCALE.md) | exposing the add-on privately, and the alternatives |
 | [RECOMMENDER.md](docs/RECOMMENDER.md) | how the score works, and how to tune it |
+| [ALGORITHM.md](docs/ALGORITHM.md) | the long version: the text model, the measurements, where it fails, what to try next |
 | [HISTORY.md](docs/HISTORY.md) | getting your viewing history in, from anywhere |
 | [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | when it does not work |
 

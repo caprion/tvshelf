@@ -120,6 +120,9 @@ Things worth trying:
 * **Too many films in a subscription you do not use?** Lower `W_AVAILABILITY`, or
   remove the service from `subscriptions`.
 
+For the full treatment — the text model, the measured numbers, the failure modes
+and what to try next — see [ALGORITHM.md](ALGORITHM.md).
+
 ## Measuring it
 
 A list full of famous films looks good and recommends nothing. So the ranking is
