@@ -78,6 +78,7 @@ def movies(params: dict[str, list[str]]) -> dict:
         rows = connection.execute(
             f"""SELECT t.*, (SELECT group_concat(provider, ', ')
                    FROM availability a WHERE a.type=t.type AND a.tmdb_id=t.tmdb_id) AS providers,
+               c.seasons AS seasons, c.episodes AS episodes,
                (SELECT rating FROM preferences p WHERE p.type=t.type AND p.tmdb_id=t.tmdb_id) AS user_rating,
                EXISTS (SELECT 1 FROM watched_titles w WHERE w.type=t.type AND w.tmdb_id=t.tmdb_id) AS watched
                 FROM titles t WHERE {where}
