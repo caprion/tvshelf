@@ -254,6 +254,6 @@ class NoticeTests(unittest.TestCase):
         connection = db.connect()
         notice.note_job(connection, "refresh", "ok")
         status = notice.job_status(connection)
-        self.assertEqual(status["last_result"], "ok")
-        self.assertIsNotNone(status["last_run"])
+        self.assertEqual(status["refresh"]["last_result"], "ok")
+        self.assertIsNotNone(status["refresh"]["last_run"])
         connection.close()
