@@ -284,10 +284,35 @@ document.querySelector('#tabs').addEventListener('click', event => {
 
 window.addEventListener('hashchange', () => showView(location.hash.slice(1) || 'picked-movie'));
 
-form.addEventListener('submit', event => { event.preventDefault(); page = 1; load(); });
+// The filters live in the URL, so a filtered view can be shared or bookmarked:
+//   /?type=tv#catalogue
+function readFiltersFromUrl() {
+  const params = new URLSearchParams(location.search);
+  for (const [name, value] of params.entries()) {
+    const field = form.querySelector(`[name="${name}"]`);
+    if (field && value) field.value = value;
+  }
+}
+
+function writeFiltersToUrl() {
+  const params = new URLSearchParams();
+  for (const [name, value] of new FormData(form).entries()) {
+    if (value && value !== 'all') params.set(name, value);
+  }
+  const query = params.toString();
+  history.replaceState(null, '', `${location.pathname}${query ? '?' + query : ''}${location.hash}`);
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  page = 1;
+  writeFiltersToUrl();
+  load();
+});
 previous.addEventListener('click', () => { if (page > 1) { page--; load(); } });
 next.addEventListener('click', () => { if (page * 48 < total) { page++; load(); } });
 
+readFiltersFromUrl();
 showView(location.hash.slice(1) || 'picked-movie');
 loadSubscriptions();
 loadHistory();
