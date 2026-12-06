@@ -20,6 +20,16 @@ function text(tag, value, className) {
   return element;
 }
 
+async function loadQueueCount() {
+  try {
+    const response = await fetch('/api/watchlist');
+    const data = await response.json();
+    document.querySelector('#queue-count').textContent = data.results.length ? `(${data.results.length})` : '';
+  } catch (error) {
+    /* the count is a nicety */
+  }
+}
+
 async function loadTaste() {
   try {
     const response = await fetch('/api/taste');
@@ -86,6 +96,21 @@ function card(movie) {
     row.append(button);
   }
   body.append(row);
+
+  const queueButton = text('button', movie.queued ? 'In queue ✓' : 'Watch later');
+  queueButton.setAttribute('aria-pressed', String(!!movie.queued));
+  queueButton.addEventListener('click', async () => {
+    queueButton.disabled = true;
+    try {
+      await post('/api/watchlist', {tmdb_id: movie.tmdb_id, type: movie.type, queued: !movie.queued});
+      await load();
+      await loadQueueCount();
+    } catch (error) {
+      status.textContent = error.message;
+      queueButton.disabled = false;
+    }
+  });
+  body.append(queueButton);
 
   const watched = text('button', movie.watched ? 'Watched · Undo' : 'Mark watched');
   watched.setAttribute('aria-pressed', String(!!movie.watched));
@@ -158,6 +183,11 @@ async function load() {
         return true;
       });
       total = data.results.length;
+    } else if (view === 'queue') {
+      const response = await fetch('/api/watchlist');
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      data = await response.json();
+      total = data.results.length;
     } else if (view === 'underrated') {
       const response = await fetch('/api/movies?gems=1&for_you=1');
       data = await response.json();
@@ -174,7 +204,7 @@ async function load() {
   }
   if (request !== requestNumber) return;
   results.replaceChildren();
-  const items = view === 'picked-movie' || view === 'picked-tv'
+  const items = view === 'picked-movie' || view === 'picked-tv' || view === 'queue'
     ? data.results
     : data.results.slice((page - 1) * 48, page * 48);
   for (const movie of items) results.append(card(movie));
@@ -222,3 +252,4 @@ next.addEventListener('click', () => { if (page * 48 < total) { page++; load(); 
 load();
 loadHistory();
 loadTaste();
+loadQueueCount();

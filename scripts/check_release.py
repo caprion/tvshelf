@@ -60,7 +60,20 @@ ALLOWED_SAMPLE_IPS = {"192.0.2.0", "198.51.100.0", "203.0.113.0"}
 PLACEHOLDER_MARKERS = ("your", "example", "placeholder", "name", "host", "device", "tailnet", "sample")
 
 
+def tracked_files(root: Path) -> set[str] | None:
+    """Files git already tracks, so ignored local data is not a problem."""
+    try:
+        import subprocess
+        out = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True, timeout=20)
+        if out.returncode == 0:
+            return {line.strip() for line in out.stdout.splitlines() if line.strip()}
+    except Exception:
+        pass
+    return None
+
+
 def iter_files(root: Path):
+    tracked = tracked_files(root)
     for path in root.rglob("*"):
         if not path.is_file():
             continue
@@ -69,7 +82,9 @@ def iter_files(root: Path):
         if path.name in (Path(__file__).name, LOCAL_WORD_LIST.name):
             continue  # this file, and the local word list, name the things they look for
         if path.suffix in {".db", ".sqlite", ".sqlite3"}:
-            yield path, "database file"
+            relative = str(path.relative_to(root))
+            if tracked is None or relative in tracked:
+                yield path, "database file"
             continue
         if path.suffix not in TEXT_SUFFIXES and path.name not in {"Dockerfile", "Makefile", ".env.example"}:
             continue

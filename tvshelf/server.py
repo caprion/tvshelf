@@ -173,6 +173,75 @@ def recommendations(kind: str, limit: int) -> dict:
     return {"results": rows}
 
 
+def watchlist(limit: int = 100) -> list[dict]:
+    """The queue: things worth coming back to."""
+    with closing(db.connect()) as connection:
+        rows = connection.execute(
+            """SELECT w.type, w.tmdb_id, w.added_at, w.note,
+                      COALESCE(t.title, c.title) AS title, t.year, t.poster, t.rating, t.votes,
+                      t.genres, t.overview, t.language, t.seasons, t.episodes,
+                      (SELECT group_concat(provider, ', ') FROM availability a
+                       WHERE a.type=w.type AND a.tmdb_id=w.tmdb_id) AS providers
+               FROM watchlist w
+               LEFT JOIN titles t ON t.type=w.type AND t.tmdb_id=w.tmdb_id
+               LEFT JOIN candidates c ON c.type=w.type AND c.tmdb_id=w.tmdb_id
+               ORDER BY w.added_at DESC LIMIT ?""", (limit,)).fetchall()
+    results = []
+    for row in rows:
+        results.append({
+            "type": row["type"],
+            "tmdb_id": row["tmdb_id"],
+            "title": row["title"] or "Unknown title",
+            "year": row["year"],
+            "poster": row["poster"],
+            "rating": row["rating"],
+            "votes": row["votes"],
+            "genres": [g.strip() for g in (row["genres"] or "").split(",") if g.strip()],
+            "overview": row["overview"],
+            "language": row["language"],
+            "seasons": row["seasons"],
+            "episodes": row["episodes"],
+            "providers": [p.strip() for p in (row["providers"] or "").split(",") if p.strip()],
+            "added_at": row["added_at"],
+            "note": row["note"],
+            "queued": True,
+        })
+    return results
+
+
+def save_watchlist(payload: object) -> dict:
+    """Queue or unqueue a title."""
+    if not isinstance(payload, dict) or type(payload.get("tmdb_id")) is not int:
+        raise ValueError("Invalid request")
+    kind = payload.get("type", "movie")
+    if kind not in ("movie", "tv"):
+        raise ValueError("Unknown type")
+    queued = payload.get("queued")
+    if type(queued) is not bool:
+        raise ValueError("Invalid request")
+    note = payload.get("note")
+    if note is not None and not isinstance(note, str):
+        raise ValueError("Invalid note")
+    with closing(db.connect()) as connection:
+        known = connection.execute(
+            "SELECT 1 FROM titles WHERE type=? AND tmdb_id=?", (kind, payload["tmdb_id"])).fetchone() \
+            or connection.execute(
+            "SELECT 1 FROM candidates WHERE type=? AND tmdb_id=?", (kind, payload["tmdb_id"])).fetchone()
+        if not known:
+            raise ValueError("Title is not in the catalogue")
+        with connection:
+            if queued:
+                connection.execute(
+                    """INSERT INTO watchlist (type, tmdb_id, added_at, note, source) VALUES (?,?,?,?,?)
+                       ON CONFLICT(type, tmdb_id) DO UPDATE SET note=excluded.note""",
+                    (kind, payload["tmdb_id"], datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                     note, payload.get("source", "ui")))
+            else:
+                connection.execute("DELETE FROM watchlist WHERE type=? AND tmdb_id=?",
+                                   (kind, payload["tmdb_id"]))
+    return {"ok": True, "queued": queued}
+
+
 def taste() -> dict:
     """What the recommender currently believes about the household."""
     with closing(db.connect()) as connection:
@@ -226,6 +295,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             body = recommendations(kind, max(1, min(limit, 200)))
             self.send_data(200, "application/json", json.dumps(body).encode(), cors=True)
+        elif path.path == "/api/watchlist":
+            self.send_data(200, "application/json", json.dumps({"results": watchlist()}).encode(), cors=True)
         elif path.path == "/api/taste":
             self.send_data(200, "application/json", json.dumps(taste()).encode(), cors=True)
         elif path.path == "/api/stats":
@@ -329,7 +400,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         host, port = self.server.server_address[:2]
         expected = f"{host}:{port}"
-        if self.path not in ("/api/open", "/api/preference", "/api/watched") or self.headers.get("Host") != expected or self.headers.get("Origin") != f"http://{expected}":
+        allowed = ("/api/open", "/api/preference", "/api/watched", "/api/watchlist")
+        if path not in allowed:
+            self.send_data(403, "text/plain", b"Forbidden")
+            return
+        # Same-origin check: a browser may only drive the service from the page it
+        # loaded. The Origin header has to match the Host header, which keeps working
+        # behind a reverse proxy. A request without an Origin is not from a browser
+        # page, and the JSON content type requirement below makes it harmless.
+        origin = self.headers.get("Origin")
+        host_header = self.headers.get("Host", "")
+        if origin and urlsplit(origin).netloc != host_header:
             self.send_data(403, "text/plain", b"Forbidden")
             return
         if self.headers.get_content_type() != "application/json":
@@ -347,6 +428,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/watched":
                 save_watched(payload)
                 self.send_data(200, "application/json", b'{"ok":true}')
+                return
+            if self.path == "/api/watchlist":
+                body = save_watchlist(payload)
+                self.send_data(200, "application/json", json.dumps(body).encode())
                 return
             if not isinstance(payload, dict) or type(payload.get("id")) is not int or not isinstance(payload.get("provider"), str):
                 raise ValueError("Invalid request")

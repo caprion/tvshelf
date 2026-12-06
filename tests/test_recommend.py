@@ -134,3 +134,54 @@ class TasteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QueueTests(unittest.TestCase):
+    """The watch-later queue."""
+
+    def setUp(self):
+        self.folder = TemporaryDirectory()
+        self.original_db = db.DEFAULT_DB
+        db.DEFAULT_DB = Path(self.folder.name) / "queue.db"
+        self.connection = db.connect()
+        self.connection.execute(
+            """INSERT INTO titles (type, tmdb_id, title, genres, rating, votes) VALUES
+               ('movie', 1, 'Queued Film', 'Drama', 7.5, 900)""")
+        self.connection.commit()
+
+    def tearDown(self):
+        self.connection.close()
+        db.DEFAULT_DB = self.original_db
+        self.folder.cleanup()
+
+    def test_queue_round_trip(self):
+        from tvshelf import server
+        server.save_watchlist({"tmdb_id": 1, "type": "movie", "queued": True})
+        items = server.watchlist()
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["tmdb_id"], 1)
+        self.assertTrue(items[0]["queued"])
+        server.save_watchlist({"tmdb_id": 1, "type": "movie", "queued": False})
+        self.assertEqual(server.watchlist(), [])
+
+    def test_queue_rejects_unknown_titles(self):
+        from tvshelf import server
+        with self.assertRaises(ValueError):
+            server.save_watchlist({"tmdb_id": 999, "type": "movie", "queued": True})
+        with self.assertRaises(ValueError):
+            server.save_watchlist({"tmdb_id": 1, "type": "tv", "queued": True})
+
+    def test_queued_titles_sink_in_the_ranking(self):
+        from tvshelf import recommend
+        self.connection.execute(
+            """INSERT OR REPLACE INTO candidates (type, tmdb_id, title, genres, rating, votes,
+                                                 popularity, year, origin, updated_at)
+               VALUES ('movie', 1, 'Queued Film', 'Drama', 7.5, 900, 10.0, 2020, 'test', 'now')""")
+        self.connection.execute("INSERT INTO watchlist VALUES ('movie', 1, 'now', NULL, 'ui')")
+        self.connection.commit()
+        profile = recommend.build_taste(self.connection)
+        self.assertIn(("movie", 1), profile.queued)
+        row = self.connection.execute("SELECT * FROM candidates WHERE tmdb_id=1").fetchone()
+        item = recommend.score_candidate(self.connection, profile, row)
+        recommend._finalize([item], profile)
+        self.assertLess(item.score, 0.5)

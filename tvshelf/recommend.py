@@ -45,6 +45,7 @@ BAYES_COUNT = 1500.0
 BAYES_RATING = 6.8
 SEEN_PENALTY = 0.90
 DISLIKED_PENALTY = 1.50
+QUEUE_PENALTY = 0.60
 MMR_LAMBDA = 0.74
 
 
@@ -115,6 +116,7 @@ class TasteProfile:
     seen: set[tuple[str, int]] = field(default_factory=set)
     disliked: set[tuple[str, int]] = field(default_factory=set)
     liked: set[tuple[str, int]] = field(default_factory=set)
+    queued: set[tuple[str, int]] = field(default_factory=set)
     providers: set[str] = field(default_factory=set)
 
     @property
@@ -244,6 +246,10 @@ def build_taste(connection: sqlite3.Connection) -> TasteProfile:
 
     for row in connection.execute("SELECT DISTINCT provider FROM availability"):
         profile.providers.add(row["provider"])
+    # Queued titles are not a taste signal: wanting to watch something is not the
+    # same as liking it. They are only kept out of the way of new suggestions.
+    for row in connection.execute("SELECT type, tmdb_id FROM watchlist"):
+        profile.queued.add((row["type"], row["tmdb_id"]))
     return profile
 
 
@@ -504,6 +510,8 @@ def _finalize(scored: list[Scored], profile: TasteProfile) -> list[Scored]:
             score -= DISLIKED_PENALTY
         if key in profile.liked:
             score -= SEEN_PENALTY
+        if key in profile.queued:
+            score -= QUEUE_PENALTY
         item.parts["taste_scaled"] = round(taste, 3)
         item.score = score
     return scored
@@ -632,6 +640,19 @@ def generate(connection: sqlite3.Connection, kind: str, limit: int = 100, log=pr
     return len(picked)
 
 
+def queued_ids(connection: sqlite3.Connection) -> set[tuple[str, int]]:
+    """Every queued title, so the interface can show what is already in the queue."""
+    return {(row["type"], row["tmdb_id"]) for row in connection.execute("SELECT type, tmdb_id FROM watchlist")}
+
+
+def queue(connection: sqlite3.Connection, kind: str, limit: int = 60) -> list[dict]:
+    """The watch-later queue, most recently added first."""
+    rows = connection.execute(
+        """SELECT w.tmdb_id, w.added_at, w.note FROM watchlist w
+           WHERE w.type=? ORDER BY w.added_at DESC LIMIT ?""", (kind, limit)).fetchall()
+    return [dict(row) for row in rows]
+
+
 def recommendations(connection: sqlite3.Connection, kind: str, limit: int = 50) -> list[dict]:
     """The cached ranking, joined with the title details."""
     rows = connection.execute(
@@ -644,6 +665,7 @@ def recommendations(connection: sqlite3.Connection, kind: str, limit: int = 50) 
            LEFT JOIN titles t ON t.type=r.type AND t.tmdb_id=r.tmdb_id
            WHERE r.type=? ORDER BY r.rank LIMIT ?""", (kind, limit)).fetchall()
     out = []
+    queued = queued_ids(connection)
     for row in rows:
         providers = [r["provider"] for r in connection.execute(
             "SELECT DISTINCT provider FROM availability WHERE type=? AND tmdb_id=?",
@@ -669,6 +691,7 @@ def recommendations(connection: sqlite3.Connection, kind: str, limit: int = 50) 
             "reason": row["reason"],
             "parts": json.loads(row["parts"]) if row["parts"] else {},
             "providers": providers,
+            "queued": (row["type"], row["tmdb_id"]) in queued,
             "rank": row["rank"],
             "generated_at": row["generated_at"],
         })

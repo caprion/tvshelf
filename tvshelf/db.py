@@ -134,6 +134,14 @@ CREATE TABLE IF NOT EXISTS recommendations (
 );
 CREATE INDEX IF NOT EXISTS idx_recommendations_type ON recommendations(type, rank);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS watchlist (
+    type TEXT NOT NULL,
+    tmdb_id INTEGER NOT NULL,
+    added_at TEXT NOT NULL,
+    note TEXT,
+    source TEXT,
+    PRIMARY KEY (type, tmdb_id)
+);
 CREATE TABLE IF NOT EXISTS credits (
     type TEXT NOT NULL,
     tmdb_id INTEGER NOT NULL,
@@ -149,8 +157,9 @@ CREATE INDEX IF NOT EXISTS idx_credits_title ON credits(type, tmdb_id);
 """
 
 
-def connect(path: Path | str = DEFAULT_DB) -> sqlite3.Connection:
-    path = Path(path)
+def connect(path: Path | str | None = None) -> sqlite3.Connection:
+    """Open the database. The path is resolved at call time so it can be overridden."""
+    path = Path(path or DEFAULT_DB)
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=30)
     connection.row_factory = sqlite3.Row

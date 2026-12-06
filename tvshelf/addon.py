@@ -40,6 +40,8 @@ def manifest() -> dict:
             {"type": "movie", "id": "tvshelf-hidden", "name": "Underrated films", "extra": []},
             {"type": "tv", "id": "tvshelf-hidden-series", "name": "Underrated series", "extra": []},
             {"type": "movie", "id": "tvshelf-acclaimed", "name": "Acclaimed films", "extra": []},
+            {"type": "movie", "id": "tvshelf-queue", "name": "Watch later", "extra": []},
+            {"type": "tv", "id": "tvshelf-queue-series", "name": "Watch later (series)", "extra": []},
         ],
         "behaviorHints": {"configurable": False, "configurationRequired": False},
     }
@@ -199,6 +201,11 @@ def catalog(connection, kind: str, catalog_id: str) -> dict:
                ORDER BY rating DESC, votes DESC LIMIT 60""", (kind,)).fetchall()
         for row in rows:
             entry = _meta_for(connection, kind, row["tmdb_id"])
+            if entry:
+                metas.append(entry)
+    elif catalog_id.startswith("tvshelf-queue") or catalog_id.startswith("watchlist"):
+        for item in recommend.queue(connection, kind, limit=60):
+            entry = _meta_for(connection, kind, item["tmdb_id"])
             if entry:
                 metas.append(entry)
     elif catalog_id.startswith("tvshelf-acclaimed"):
