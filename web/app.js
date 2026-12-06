@@ -204,6 +204,11 @@ async function load() {
         return true;
       });
       total = data.results.length;
+    } else if (view === 'history') {
+      const response = await fetch('/api/history');
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      data = await response.json();
+      total = data.results.length;
     } else if (view === 'queue') {
       const response = await fetch('/api/watchlist');
       if (!response.ok) throw new Error(`Request failed (${response.status})`);
@@ -229,10 +234,23 @@ async function load() {
   }
   if (request !== requestNumber) return;
   results.replaceChildren();
-  const items = view === 'picked-movie' || view === 'picked-tv' || view === 'queue'
+  const items = ['picked-movie', 'picked-tv', 'queue', 'history'].includes(view)
     ? data.results
     : data.results.slice((page - 1) * 48, page * 48);
-  for (const movie of items) results.append(card(movie));
+  if (view === 'history') {
+    for (const item of items) {
+      const entry = document.createElement('article');
+      const body = document.createElement('div');
+      body.className = 'body';
+      body.append(text('h2', item.title || 'Unknown title'));
+      body.append(text('p', [item.source, item.started_at].filter(Boolean).join(' · '), 'meta'));
+      if (item.detail) body.append(text('p', item.detail, 'why'));
+      entry.append(body);
+      results.append(entry);
+    }
+  } else {
+    for (const movie of items) results.append(card(movie));
+  }
   const genres = new Set();
   for (const movie of data.results || []) (movie.genres || []).forEach(g => genres.add(g));
   renderGenreOptions(genres);
