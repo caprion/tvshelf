@@ -128,3 +128,51 @@ class ButtonTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TypeFilterTests(unittest.TestCase):
+    """The type filter has to actually filter."""
+
+    def setUp(self):
+        self.folder = TemporaryDirectory()
+        self.original_db = db.DEFAULT_DB
+        db.DEFAULT_DB = Path(self.folder.name) / "types.db"
+        self.connection = db.connect()
+        now = "2026-01-01T00:00:00+00:00"
+        for tmdb_id, title in ((1, "A Film"), (2, "A Series")):
+            kind = "movie" if tmdb_id == 1 else "tv"
+            self.connection.execute(
+                """INSERT INTO titles (type, tmdb_id, title, language, year, genres, rating, votes,
+                                       popularity, overview, updated_at)
+                   VALUES (?, ?, ?, 'en', 2020, 'Drama', 7.5, 900, 20.0, 'A thing.', ?)""",
+                (kind, tmdb_id, title, now))
+            self.connection.execute(
+                "INSERT INTO availability (type, tmdb_id, provider, seen_at) VALUES (?, ?, 'Example', ?)",
+                (kind, tmdb_id, now))
+        self.connection.commit()
+
+    def tearDown(self):
+        self.connection.close()
+        db.DEFAULT_DB = self.original_db
+        self.folder.cleanup()
+
+    def ids(self, **params):
+        query = {"page": ["1"]}
+        query.update({key: [value] for key, value in params.items()})
+        return {row["tmdb_id"] for row in server.movies(query)["results"]}
+
+    def test_series_filter_returns_only_series(self):
+        self.assertEqual(self.ids(type="tv"), {2})
+        self.assertEqual(self.ids(type="movie"), {1})
+
+    def test_no_filter_returns_both(self):
+        self.assertEqual(self.ids(type=""), {1, 2})
+
+    def test_the_total_reflects_the_filter(self):
+        self.assertEqual(server.movies({"type": ["tv"], "page": ["1"]})["total"], 1)
+        self.assertEqual(server.movies({"type": ["movie"], "page": ["1"]})["total"], 1)
+        self.assertEqual(server.movies({"type": [""], "page": ["1"]})["total"], 2)
+
+    def test_an_unknown_type_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.ids(type="film")

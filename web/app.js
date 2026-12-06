@@ -92,7 +92,8 @@ function card(movie) {
   const bits = [movie.year, movie.language === 'hi' ? 'Hindi' : 'English'];
   if (movie.rating) bits.push(`${Number(movie.rating).toFixed(1)}/10`);
   if (movie.votes) bits.push(`${Number(movie.votes).toLocaleString()} votes`);
-  if (movie.seasons) bits.push(`${movie.seasons} seasons`);
+  if (movie.seasons) bits.push(`${movie.seasons} season${movie.seasons > 1 ? 's' : ''}`);
+  if (movie.episodes && movie.type === 'tv') bits.push(`${movie.episodes} episodes`);
   body.append(text('p', bits.join(' · '), 'meta'));
   if (movie.genres && movie.genres.length) body.append(text('p', movie.genres.join(', '), 'meta'));
   if (movie.reason) body.append(text('p', movie.reason, 'reason'));
@@ -207,6 +208,8 @@ async function load() {
       const response = await fetch('/api/watchlist');
       if (!response.ok) throw new Error(`Request failed (${response.status})`);
       data = await response.json();
+      const kind = query.get('type');
+      if (kind) data.results = data.results.filter(item => item.type === kind);
       total = data.results.length;
     } else if (view === 'underrated') {
       const response = await fetch('/api/movies?gems=1&for_you=1');
@@ -258,6 +261,11 @@ async function loadHistory() {
 function showView(name) {
   const button = document.querySelector(`#tabs button[data-view="${name}"]`);
   if (!button) return;
+  // The two recommendation rows are about one media type each; say so in the
+  // filter, so the type box never contradicts what is on screen.
+  const typeSelect = document.querySelector('#filters select[name="type"]');
+  if (name === 'picked-movie') typeSelect.value = 'movie';
+  if (name === 'picked-tv') typeSelect.value = 'tv';
   document.querySelectorAll('#tabs button').forEach(other => other.classList.remove('active'));
   button.classList.add('active');
   view = name;
