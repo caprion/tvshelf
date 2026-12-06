@@ -79,6 +79,14 @@ Then, in [docs/](docs/):
 | [HISTORY.md](docs/HISTORY.md) | getting your viewing history in, from anywhere |
 | [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | when it does not work |
 
+## Seeing the errors
+
+The interface shows every failure it knows about — from the page, from the service
+and from the background jobs — in a panel at the top, with a badge in the header.
+Repeated identical failures are folded into one entry with a count. The same list is
+available as JSON at `/api/errors`, and `scripts/check_interface.sh` drives the
+whole interface with a real browser against a throwaway copy of the data.
+
 ## Privacy
 
 * The database is a single SQLite file you own. It holds your ratings and your
