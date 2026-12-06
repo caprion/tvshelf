@@ -7,7 +7,8 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=%h/tv-shelf
 EnvironmentFile=%h/.config/tv-shelf/env
-ExecStart=/usr/bin/python3 -m tvshelf.server --host 127.0.0.1 --port 8765
+# host and port come from ~/.config/tv-shelf/config.json
+ExecStart=/usr/bin/python3 -m tvshelf.server
 Restart=on-failure
 RestartSec=5
 StandardOutput=append:%h/.local/state/tvshelf/server.log

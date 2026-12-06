@@ -61,7 +61,7 @@ What each field does:
 
 | field | meaning |
 |---|---|
-| `host`, `port` | where the HTTP service binds. Keep it on `127.0.0.1` unless you intend to expose it directly. |
+| `host`, `port` | where the HTTP service binds. Keep it on `127.0.0.1` unless you intend to expose it directly. The systemd unit reads these from the config file. |
 | `device` | your TV's address for ADB, `host:5555`. Only needed for watch capture and "open on TV". |
 | `regions` | TMDB region codes. The first one is used for availability; the rest are stored as extra providers. |
 | `languages` | the original languages you watch, as ISO codes. |
