@@ -89,6 +89,12 @@ def movies(params: dict[str, list[str]]) -> dict:
                JOIN preferences p ON p.type=t.type AND p.tmdb_id=t.tmdb_id WHERE p.rating=1"""
         ).fetchall() if for_you else []
     results = [dict(row) for row in rows]
+    # The database stores genres and providers as comma-separated strings; the
+    # browser (and every other consumer) wants lists.
+    for result in results:
+        result["genres"] = [genre.strip() for genre in (result["genres"] or "").split(",") if genre.strip()]
+        result["providers"] = [provider.strip() for provider in (result["providers"] or "").split(",")
+                               if provider.strip()]
     if for_you:
         liked_languages = {row["language"] for row in liked if row["language"]}
         liked_genres = {
@@ -98,7 +104,7 @@ def movies(params: dict[str, list[str]]) -> dict:
             if genre.strip()
         }
         for result in results:
-            genres = {genre.strip() for genre in (result["genres"] or "").split(",") if genre.strip()}
+            genres = set(result["genres"])
             result["preference_score"] = len(genres & liked_genres) + int(result["language"] in liked_languages)
         results.sort(
             key=lambda row: (
