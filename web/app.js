@@ -254,9 +254,25 @@ async function load() {
   const genres = new Set();
   for (const movie of data.results || []) (movie.genres || []).forEach(g => genres.add(g));
   renderGenreOptions(genres);
+  const labels = {
+    'picked-movie': 'picked for you',
+    'picked-tv': 'picked for you',
+    'underrated': 'underrated',
+    'catalogue': 'in your catalogue',
+    'queue': 'in your queue',
+    'history': 'watched',
+  };
+  const empty = {
+    'picked-movie': 'Nothing here yet. Like a few titles and the recommender will have something to say.',
+    'picked-tv': 'Nothing here yet. Like a few titles and the recommender will have something to say.',
+    'underrated': 'No underrated titles yet.',
+    'catalogue': 'Nothing matches those filters.',
+    'queue': 'Your queue is empty. Press "Watch later" on anything you want to come back to.',
+    'history': 'No watch history yet. Mark something watched, or import your history.',
+  };
   status.textContent = total
-    ? `${total.toLocaleString()} titles — ${view.replace('-', ' ')}`
-    : 'Nothing here yet. Like a few titles and the recommender will have something to say.';
+    ? `${total.toLocaleString()} ${view === 'history' ? 'entries' : 'titles'} — ${labels[view] || view}`
+    : empty[view] || 'Nothing here yet.';
   document.querySelector('#page').textContent = `Page ${page}`;
   previous.disabled = page <= 1;
   next.disabled = page * 48 >= total;
