@@ -235,21 +235,30 @@ async function loadHistory() {
   }
 }
 
-document.querySelector('#tabs').addEventListener('click', event => {
-  const button = event.target.closest('button');
+function showView(name) {
+  const button = document.querySelector(`#tabs button[data-view="${name}"]`);
   if (!button) return;
   document.querySelectorAll('#tabs button').forEach(other => other.classList.remove('active'));
   button.classList.add('active');
-  view = button.dataset.view;
+  view = name;
   page = 1;
+  if (location.hash.slice(1) !== name) history.replaceState(null, '', `#${name}`);
   load();
+}
+
+document.querySelector('#tabs').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  showView(button.dataset.view);
 });
+
+window.addEventListener('hashchange', () => showView(location.hash.slice(1) || 'picked-movie'));
 
 form.addEventListener('submit', event => { event.preventDefault(); page = 1; load(); });
 previous.addEventListener('click', () => { if (page > 1) { page--; load(); } });
 next.addEventListener('click', () => { if (page * 48 < total) { page++; load(); } });
 
-load();
+showView(location.hash.slice(1) || 'picked-movie');
 loadHistory();
 loadTaste();
 loadQueueCount();
