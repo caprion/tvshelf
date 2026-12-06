@@ -29,7 +29,7 @@ import urllib.request
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 
-from . import db
+from . import db, notice
 from .config import device
 from .catalogue import IPv4HTTPSHandler
 import os
@@ -143,12 +143,19 @@ def main(argv: list[str] | None = None) -> int:
 
     subprocess.run(["adb", "connect", args.device], capture_output=True, text=True, timeout=20)
     connection = db.connect()
+    state = subprocess.run(["adb", "-s", args.device, "get-state"], capture_output=True, text=True, timeout=20)
+    if state.returncode or state.stdout.strip() != "device":
+        notice.report("capture", f"the television at {args.device} is not answering ADB;"
+                                " it has not authorised this machine")
     matcher = Matcher(connection)
     seen: set[tuple[int, str]] = set()
     last_browsed: tuple[int, str] | None = None
     video_since: float | None = None
 
     print(f"watching {args.device} -> {args.server}", flush=True)
+    connection_for_status = db.connect()
+    notice.note_job(connection_for_status, "capture", "ok")
+    connection_for_status.close()
     while True:
         try:
             package = foreground(args.device)
@@ -185,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
             break
         except Exception as error:
             print(f"poll failed: {error}", flush=True)
+            notice.report("capture", f"the capture agent could not poll the television: {error}")
         if args.once:
             break
         time.sleep(POLL_SECONDS)

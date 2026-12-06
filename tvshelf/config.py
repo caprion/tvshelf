@@ -124,6 +124,14 @@ def device() -> str:
     return config()["device"]
 
 
+def data_dir() -> Path:
+    """Where the database and the notices live."""
+    configured = config().get("data_dir")
+    if configured:
+        return Path(configured)
+    return database_path().parent
+
+
 def database_path() -> Path:
     configured = config().get("database")
     if configured:

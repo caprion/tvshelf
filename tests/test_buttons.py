@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tvshelf import db, recommend, server
+from tvshelf import config, db, notice, recommend, server
 from tvshelf.config import subscriptions
 
 
@@ -206,3 +206,54 @@ class ApiShapeTests(unittest.TestCase):
         self.assertEqual(rows[0]["genres"], ["Drama", "Thriller", "Crime"])
         self.assertEqual(rows[0]["providers"], ["Example"])
         self.assertIsInstance(rows[0]["queued"], bool)
+
+
+class NoticeTests(unittest.TestCase):
+    """Errors have to be recorded where the interface can find them."""
+
+    def setUp(self):
+        self.folder = TemporaryDirectory()
+        self.original_db = db.DEFAULT_DB
+        db.DEFAULT_DB = Path(self.folder.name) / "notices.db"
+        self.original_data = config.data_dir
+        config.data_dir = lambda: Path(self.folder.name)
+        notice.clear()
+
+    def tearDown(self):
+        notice.clear()
+        config.data_dir = self.original_data
+        db.DEFAULT_DB = self.original_db
+        self.folder.cleanup()
+
+    def test_a_notice_is_recorded_and_read_back(self):
+        notice.report("refresh", "the catalogue could not be built", "timeout")
+        entries = notice.recent()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["source"], "refresh")
+        self.assertEqual(entries[0]["message"], "the catalogue could not be built")
+        self.assertEqual(entries[0]["detail"], "timeout")
+
+    def test_the_same_failure_folds_into_one_entry(self):
+        notice.report("capture", "the television is not answering")
+        notice.report("capture", "the television is not answering")
+        entries = notice.recent()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["count"], 2)
+
+    def test_different_failures_are_kept_apart(self):
+        notice.report("capture", "the television is not answering")
+        notice.report("refresh", "the catalogue could not be built")
+        self.assertEqual(len(notice.recent()), 2)
+
+    def test_clearing_empties_the_log(self):
+        notice.report("refresh", "something went wrong")
+        notice.clear()
+        self.assertEqual(notice.recent(), [])
+
+    def test_a_job_records_how_it_went(self):
+        connection = db.connect()
+        notice.note_job(connection, "refresh", "ok")
+        status = notice.job_status(connection)
+        self.assertEqual(status["last_result"], "ok")
+        self.assertIsNotNone(status["last_run"])
+        connection.close()

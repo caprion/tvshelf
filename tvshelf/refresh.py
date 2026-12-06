@@ -14,7 +14,7 @@ import argparse
 import os
 import sys
 
-from . import db, pool, recommend
+from . import db, notice, pool, recommend
 from .catalogue import Tmdb, load_env
 
 
@@ -33,15 +33,20 @@ def main(argv: list[str] | None = None) -> int:
     load_env()
     tmdb = Tmdb(os.environ.get("TMDB_TOKEN"), os.environ.get("TMDB_API_KEY"))
     connection = db.connect(args.db)
-
-    if args.all or args.catalogue:
-        from . import catalogue
-        catalogue.build(connection, tmdb)
-    if args.all or args.candidates:
-        pool.gather(connection, tmdb)
-    if args.all or args.recommend:
-        for kind in ("movie", "tv"):
-            recommend.generate(connection, kind, limit=args.limit)
+    try:
+        if args.all or args.catalogue:
+            from . import catalogue
+            catalogue.build(connection, tmdb)
+        if args.all or args.candidates:
+            pool.gather(connection, tmdb)
+        if args.all or args.recommend:
+            for kind in ("movie", "tv"):
+                recommend.generate(connection, kind, limit=args.limit)
+    except Exception as error:
+        notice.note_job(connection, "refresh", f"the refresh failed: {error}")
+        notice.report("refresh", f"the refresh failed: {error}", detail=repr(error))
+        raise
+    notice.note_job(connection, "refresh", "ok")
     connection.close()
     return 0
 

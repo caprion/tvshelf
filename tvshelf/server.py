@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import addon, db, recommend, tv
+from . import addon, db, notice, recommend, tv
 from .config import addon as addon_config, config, subscriptions
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -289,6 +289,12 @@ def taste() -> dict:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def log_error(self, format: str, *args) -> None:
+        """Record failures in the notices file, so the interface can show them."""
+        message = format % args if args else format
+        notice.report("server", message)
+        super().log_error(format, *args)
+
     def send_data(self, status: int, content_type: str, data: bytes, cors: bool = False) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -325,6 +331,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_data(400, "application/json", b'{"error":"Invalid limit"}')
                 return
             body = recommendations(kind, max(1, min(limit, 200)))
+            self.send_data(200, "application/json", json.dumps(body).encode(), cors=True)
+        elif path.path == "/api/errors":
+            with closing(db.connect()) as connection:
+                body = {"notices": notice.recent(limit=60), "jobs": notice.job_status(connection)}
             self.send_data(200, "application/json", json.dumps(body).encode(), cors=True)
         elif path.path == "/api/subscriptions":
             self.send_data(200, "application/json",

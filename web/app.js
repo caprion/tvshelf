@@ -6,12 +6,18 @@ const next = document.querySelector('#next');
 const historyList = document.querySelector('#history');
 const genreSelect = document.querySelector('#genre');
 const tasteLine = document.querySelector('#taste-line');
+const errorBadge = document.querySelector('#error-badge');
+const errorPanel = document.querySelector('#error-panel');
+const errorList = document.querySelector('#error-list');
+const errorSummary = document.querySelector('#error-summary');
+const errorJobs = document.querySelector('#error-jobs');
 
 let view = 'picked-movie';
 let page = 1;
 let total = 0;
 let requestNumber = 0;
 let supported = new Set();  // the services this household actually has
+let failures = [];         // everything that went wrong, this session and the last few
 
 function text(tag, value, className) {
   const element = document.createElement(tag);
@@ -20,20 +26,135 @@ function text(tag, value, className) {
   return element;
 }
 
-async function loadQueueCount() {
-  try {
-    const response = await fetch('/api/watchlist');
-    const data = await response.json();
-    document.querySelector('#queue-count').textContent = data.results.length ? `(${data.results.length})` : '';
-  } catch (error) {
-    /* the count is a nicety */
+// ---------------------------------------------------------------- errors
+
+function stamp() {
+  return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function reportError(where, what, detail) {
+  const entry = { when: stamp(), where, what, detail: detail || '' };
+  failures.unshift(entry);
+  failures = failures.slice(0, 50);
+  renderErrors();
+  console.error(`[tv-shelf] ${where}: ${what}`, detail || '');
+  return entry;
+}
+
+// Anything that escapes a promise or throws outside a handler still has to be seen.
+window.addEventListener('error', event => {
+  reportError('page', event.message || 'unexpected error', event.error ? String(event.error.stack || event.error) : '');
+});
+window.addEventListener('unhandledrejection', event => {
+  const reason = event.reason;
+  reportError('page', reason && reason.message ? reason.message : String(reason),
+    reason && reason.stack ? String(reason.stack) : '');
+});
+
+function renderErrors() {
+  const count = failures.length;
+  errorBadge.hidden = count === 0;
+  errorBadge.textContent = count ? `⚠ ${count} error${count > 1 ? 's' : ''}` : '';
+  errorBadge.setAttribute('aria-expanded', String(!errorPanel.hidden));
+  errorSummary.textContent = count
+    ? `${count} recorded — newest first`
+    : '';
+  errorList.replaceChildren();
+  for (const entry of failures) {
+    const item = document.createElement('li');
+    item.append(text('span', entry.when, 'when'));
+    item.append(text('span', entry.where, 'where'));
+    item.append(text('span', entry.what, 'what'));
+    if (entry.detail) item.append(text('div', entry.detail, 'detail'));
+    errorList.append(item);
   }
+}
+
+async function loadServerErrors() {
+  // Errors from the background jobs the page cannot see: the nightly refresh, the
+  // capture agent, anything the service logged.
+  try {
+    const response = await fetch('/api/errors');
+    if (!response.ok) return;
+    const data = await response.json();
+    for (const notice of data.notices || []) {
+      const key = `${notice.source}|${notice.message}`;
+      if (failures.some(entry => entry.key === key)) continue;
+      failures.push({
+        key,
+        when: new Date(notice.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        where: notice.source,
+        what: notice.message + (notice.count > 1 ? ` (x${notice.count})` : ''),
+        detail: notice.detail || '',
+        server: true,
+      });
+    }
+    failures.sort((left, right) => (left.server === right.server ? 0 : (left.server ? 1 : -1)));
+    failures = failures.slice(0, 50);
+    const jobs = data.jobs || {};
+    const parts = [];
+    for (const [name, info] of Object.entries(jobs)) {
+      if (!info || !info.last_run) continue;
+      parts.push(`${name}: ${info.last_run_ago || info.last_run}` +
+        (info.last_result && info.last_result !== 'ok' ? ` — ${info.last_result}` : ''));
+    }
+    errorJobs.textContent = parts.join(' · ');
+    renderErrors();
+  } catch (error) {
+    /* the panel must never itself throw */
+  }
+}
+
+errorBadge.addEventListener('click', () => {
+  errorPanel.hidden = !errorPanel.hidden;
+  renderErrors();
+});
+document.querySelector('#error-close').addEventListener('click', () => {
+  errorPanel.hidden = true;
+  renderErrors();
+});
+document.querySelector('#error-clear').addEventListener('click', async () => {
+  failures = [];
+  renderErrors();
+  try {
+    await fetch('/api/errors/clear', { method: 'POST' });
+  } catch (error) {
+    reportError('errors', 'could not clear the error log on the server', String(error));
+  }
+  loadServerErrors();
+});
+
+// ---------------------------------------------------------------- data
+
+async function getJson(path, what) {
+  const response = await fetch(path);
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const message = body.error || `the server answered ${response.status}`;
+    reportError(what, message, path);
+    throw new Error(message);
+  }
+  return response.json();
+}
+
+async function post(path, payload, what) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = data.error || `the server answered ${response.status}`;
+    reportError(what, message, `${path} ${JSON.stringify(payload)}`);
+    throw new Error(message);
+  }
+  return data;
 }
 
 async function loadSubscriptions() {
   try {
-    const response = await fetch('/api/subscriptions');
-    const data = await response.json();
+    const data = await getJson('/api/subscriptions', 'services');
     supported = new Set(data.results || []);
     const select = document.querySelector('#provider');
     const current = select.value;
@@ -46,14 +167,13 @@ async function loadSubscriptions() {
     }
     select.value = current;
   } catch (error) {
-    /* the buttons fall back to no services */
+    /* the panel already has the reason */
   }
 }
 
 async function loadTaste() {
   try {
-    const response = await fetch('/api/taste');
-    const data = await response.json();
+    const data = await getJson('/api/taste', 'taste profile');
     if (data.cold) {
       tasteLine.textContent = 'No taste signal yet — like or mark something watched and this page starts to learn.';
       return;
@@ -66,15 +186,13 @@ async function loadTaste() {
   }
 }
 
-function renderGenreOptions(genres) {
-  const seen = new Set(genres);
-  genreSelect.innerHTML = '<option value="">All genres</option>';
-  [...seen].sort().forEach(genre => {
-    const option = document.createElement('option');
-    option.value = genre;
-    option.textContent = genre;
-    genreSelect.append(option);
-  });
+async function loadQueueCount() {
+  try {
+    const data = await getJson('/api/watchlist', 'queue');
+    document.querySelector('#queue-count').textContent = data.results.length ? `(${data.results.length})` : '';
+  } catch (error) {
+    /* the count is a nicety */
+  }
 }
 
 function card(movie) {
@@ -107,10 +225,9 @@ function card(movie) {
     button.addEventListener('click', async () => {
       button.disabled = true;
       try {
-        await post('/api/preference', {id: movie.tmdb_id, type: movie.type, rating: value});
+        await post('/api/preference', {id: movie.tmdb_id, type: movie.type, rating: value}, label);
         await load();
       } catch (error) {
-        status.textContent = error.message;
         button.disabled = false;
       }
     });
@@ -123,11 +240,10 @@ function card(movie) {
   queueButton.addEventListener('click', async () => {
     queueButton.disabled = true;
     try {
-      await post('/api/watchlist', {tmdb_id: movie.tmdb_id, type: movie.type, queued: !movie.queued});
+      await post('/api/watchlist', {tmdb_id: movie.tmdb_id, type: movie.type, queued: !movie.queued}, 'watch later');
       await load();
       await loadQueueCount();
     } catch (error) {
-      status.textContent = error.message;
       queueButton.disabled = false;
     }
   });
@@ -138,28 +254,24 @@ function card(movie) {
   watched.addEventListener('click', async () => {
     watched.disabled = true;
     try {
-      await post('/api/watched', {id: movie.tmdb_id, type: movie.type, watched: !movie.watched});
+      await post('/api/watched', {id: movie.tmdb_id, type: movie.type, watched: !movie.watched}, 'mark watched');
       await load();
       await loadHistory();
     } catch (error) {
-      status.textContent = error.message;
       watched.disabled = false;
     }
   });
   body.append(watched);
 
-  const providers = (movie.providers || []).filter(name => supported.has(name));
-  for (const provider of providers) {
+  for (const provider of (movie.providers || []).filter(name => supported.has(name))) {
     const button = text('button', `Open ${provider} on TV`);
     button.addEventListener('click', async () => {
       button.disabled = true;
       status.textContent = `Opening ${movie.title} on ${provider}…`;
       try {
-        await post('/api/open', {id: movie.tmdb_id, type: movie.type, provider});
+        await post('/api/open', {id: movie.tmdb_id, type: movie.type, provider}, 'open on TV');
         status.textContent = `Opened ${movie.title} on ${provider}. Choose play with the remote.`;
       } catch (error) {
-        status.textContent = error.message;
-      } finally {
         button.disabled = false;
       }
     });
@@ -169,15 +281,15 @@ function card(movie) {
   return article;
 }
 
-async function post(path, payload) {
-  const response = await fetch(path, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(payload)
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Request failed');
-  return data;
+function historyEntry(item) {
+  const entry = document.createElement('article');
+  const body = document.createElement('div');
+  body.className = 'body';
+  body.append(text('h2', item.title || 'Unknown title'));
+  body.append(text('p', [item.source, item.started_at].filter(Boolean).join(' · '), 'meta'));
+  if (item.detail) body.append(text('p', item.detail, 'why'));
+  entry.append(body);
+  return entry;
 }
 
 async function load() {
@@ -189,9 +301,7 @@ async function load() {
   try {
     if (view === 'picked-movie' || view === 'picked-tv') {
       const kind = view === 'picked-movie' ? 'movie' : 'tv';
-      const response = await fetch(`/api/recommendations?type=${kind}&limit=60`);
-      if (!response.ok) throw new Error(`Request failed (${response.status})`);
-      data = await response.json();
+      data = await getJson(`/api/recommendations?type=${kind}&limit=60`, 'recommendations');
       data.results = data.results.filter(item => {
         const q = (query.get('q') || '').toLowerCase();
         const language = query.get('language');
@@ -204,28 +314,21 @@ async function load() {
         return true;
       });
       total = data.results.length;
-    } else if (view === 'history') {
-      const response = await fetch('/api/history');
-      if (!response.ok) throw new Error(`Request failed (${response.status})`);
-      data = await response.json();
-      total = data.results.length;
     } else if (view === 'queue') {
-      const response = await fetch('/api/watchlist');
-      if (!response.ok) throw new Error(`Request failed (${response.status})`);
-      data = await response.json();
+      data = await getJson('/api/watchlist', 'queue');
       const kind = query.get('type');
       if (kind === 'movie' || kind === 'tv') {
         data.results = data.results.filter(item => item.type === kind);
       }
       total = data.results.length;
+    } else if (view === 'history') {
+      data = await getJson('/api/history', 'history');
+      total = data.results.length;
     } else if (view === 'underrated') {
-      const response = await fetch('/api/movies?gems=1&for_you=1');
-      data = await response.json();
+      data = await getJson('/api/movies?gems=1&for_you=1', 'underrated');
       total = data.total;
     } else {
-      const response = await fetch(`/api/movies?${query}`);
-      if (!response.ok) throw new Error(`Request failed (${response.status})`);
-      data = await response.json();
+      data = await getJson(`/api/movies?${query}`, 'catalogue');
       total = data.total;
     }
   } catch (error) {
@@ -238,21 +341,12 @@ async function load() {
     ? data.results
     : data.results.slice((page - 1) * 48, page * 48);
   if (view === 'history') {
-    for (const item of items) {
-      const entry = document.createElement('article');
-      const body = document.createElement('div');
-      body.className = 'body';
-      body.append(text('h2', item.title || 'Unknown title'));
-      body.append(text('p', [item.source, item.started_at].filter(Boolean).join(' · '), 'meta'));
-      if (item.detail) body.append(text('p', item.detail, 'why'));
-      entry.append(body);
-      results.append(entry);
-    }
+    for (const item of items) results.append(historyEntry(item));
   } else {
     for (const movie of items) results.append(card(movie));
   }
   const genres = new Set();
-  for (const movie of data.results || []) (movie.genres || []).forEach(g => genres.add(g));
+  for (const movie of data.results || []) (movie.genres || []).forEach(genre => genres.add(genre));
   renderGenreOptions(genres);
   const labels = {
     'picked-movie': 'picked for you',
@@ -278,10 +372,20 @@ async function load() {
   next.disabled = page * 48 >= total;
 }
 
+function renderGenreOptions(genres) {
+  const seen = new Set(genres);
+  genreSelect.innerHTML = '<option value="">All genres</option>';
+  [...seen].sort().forEach(genre => {
+    const option = document.createElement('option');
+    option.value = genre;
+    option.textContent = genre;
+    genreSelect.append(option);
+  });
+}
+
 async function loadHistory() {
   try {
-    const response = await fetch('/api/history');
-    const data = await response.json();
+    const data = await getJson('/api/history', 'history');
     historyList.replaceChildren();
     for (const item of data.results) {
       const label = [item.title || 'Unknown title', item.source, item.started_at]
@@ -293,6 +397,8 @@ async function loadHistory() {
     historyList.replaceChildren(text('li', `Could not load history: ${error.message}`));
   }
 }
+
+// ---------------------------------------------------------------- wiring
 
 function showView(name) {
   const button = document.querySelector(`#tabs button[data-view="${name}"]`);
@@ -352,3 +458,8 @@ loadSubscriptions();
 loadHistory();
 loadTaste();
 loadQueueCount();
+renderErrors();
+// The background jobs report in the background too: poll, so a failure that has
+// nothing to do with this page still shows up here.
+setInterval(loadServerErrors, 30000);
+setTimeout(loadServerErrors, 1500);

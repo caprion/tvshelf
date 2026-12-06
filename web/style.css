@@ -55,3 +55,26 @@ article button:disabled { opacity: .5; cursor: default; }
 .history ul { padding-left: 1.25rem; color: var(--muted); font-size: .9rem; }
 .hint { color: var(--muted); font-size: .85rem; }
 footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line); margin-top: 2rem; }
+
+.error-badge {
+  float: right; margin: .3rem 0 0 1rem; padding: .35rem .8rem; border-radius: 999px;
+  background: #7f1d1d; color: #fecaca; border: 1px solid #b91c1c; cursor: pointer; font: inherit;
+  font-size: .8rem;
+}
+.error-panel {
+  margin: .75rem 0 1rem; border: 1px solid #7f1d1d; border-radius: .5rem;
+  background: #1b1010; padding: .8rem 1rem;
+}
+.error-panel header { display: flex; align-items: center; gap: .75rem; }
+.error-panel h2 { margin: 0; font-size: 1rem; color: #fecaca; }
+.error-panel #error-summary { color: var(--muted); font-size: .8rem; flex: 1; }
+.error-panel button { padding: .3rem .8rem; border-radius: .3rem; border: 1px solid var(--line);
+  background: #1b2230; color: var(--text); cursor: pointer; font: inherit; font-size: .78rem; }
+.error-panel ul { list-style: none; padding: 0; margin: .6rem 0 0; max-height: 220px; overflow: auto; }
+.error-panel li { border-top: 1px solid #3b1d1d; padding: .45rem 0; font-size: .82rem; }
+.error-panel li:first-child { border-top: none; }
+.error-panel .when { color: var(--muted); margin-right: .5rem; }
+.error-panel .where { color: #fca5a5; margin-right: .5rem; font-weight: 600; }
+.error-panel .what { color: var(--text); }
+.error-panel .detail { color: var(--muted); font-size: .78rem; margin-top: .2rem;
+  word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
