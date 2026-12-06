@@ -162,6 +162,8 @@ def save_watched(payload: object) -> None:
                        ON CONFLICT(type, tmdb_id) DO UPDATE SET watched_at=excluded.watched_at""",
                     (kind, payload["id"], datetime.now(timezone.utc).isoformat(timespec="seconds")),
                 )
+                # Watching it retires it from the queue.
+                connection.execute("DELETE FROM watchlist WHERE type=? AND tmdb_id=?", (kind, payload["id"]))
             else:
                 connection.execute("DELETE FROM watched_titles WHERE type=? AND tmdb_id=?", (kind, payload["id"]))
 
@@ -391,6 +393,7 @@ class Handler(BaseHTTPRequestHandler):
                        VALUES (?,?,?,?,?,?)""",
                     ("Fire TV", stamp, payload.get("title") or "Watched on the Fire TV",
                      "Automatic capture", kind, payload["tmdb_id"]))
+                connection.execute("DELETE FROM watchlist WHERE type=? AND tmdb_id=?", (kind, payload["tmdb_id"]))
         self.send_data(200, "application/json", b'{"ok":true}')
 
     def do_POST(self) -> None:
