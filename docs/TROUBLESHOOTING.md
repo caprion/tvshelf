@@ -93,7 +93,7 @@ The candidate pool keeps every title it has seen. To prune it, delete rows from 
 `candidates` table that are not on your subscriptions and not in the recommendations:
 
 ```sh
-sqlite3 ~/tv-shelf/data/tvshelf.db \
+sqlite3 ~/tvshelf/data/tvshelf.db \
   "DELETE FROM candidates WHERE origin='popular' AND popularity < 5;"
 python -m tvshelf.refresh --recommend
 ```

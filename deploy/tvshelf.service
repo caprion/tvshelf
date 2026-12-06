@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/tv-shelf
+WorkingDirectory=%h/tvshelf
 EnvironmentFile=%h/.config/tv-shelf/env
 # host and port come from ~/.config/tv-shelf/config.json
 ExecStart=/usr/bin/python3 -m tvshelf.server

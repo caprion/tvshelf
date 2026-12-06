@@ -95,7 +95,7 @@ television over ADB and records what you actually watch, continuously — see
 ## Checking what landed
 
 ```sh
-sqlite3 ~/tv-shelf/data/tvshelf.db \
+sqlite3 ~/tvshelf/data/tvshelf.db \
   "SELECT source, COUNT(*) FROM history GROUP BY source;"
 ```
 

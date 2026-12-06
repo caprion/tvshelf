@@ -15,8 +15,8 @@ This takes an hour the first time and about ten minutes after that.
 ## 1. Get the code and a home for it
 
 ```sh
-git clone https://github.com/OWNER/tv-shelf.git ~/tv-shelf
-cd ~/tv-shelf
+git clone https://github.com/OWNER/tvshelf.git ~/tvshelf
+cd ~/tvshelf
 ```
 
 ## 2. Configure
@@ -117,7 +117,7 @@ instead — the env file is only a convenience.
 ## 4. Build the catalogue and the first recommendations
 
 ```sh
-cd ~/tv-shelf
+cd ~/tvshelf
 python -m tvshelf.refresh --all
 ```
 
@@ -207,8 +207,8 @@ and turns it into signals — see [FIRETV.md](FIRETV.md).
 |---|---|
 | `~/.config/tv-shelf/config.json` | your subscriptions, regions, languages, device |
 | `~/.config/tv-shelf/env` | your secrets, mode 0600 |
-| `~/tv-shelf/data/tvshelf.db` | everything the service knows |
-| `~/tv-shelf/data/` | also where the database lives if you set `"database"` |
+| `~/tvshelf/data/tvshelf.db` | everything the service knows |
+| `~/tvshelf/data/` | also where the database lives if you set `"database"` |
 | `~/.config/systemd/user/tvshelf*.service` | the units |
 
 ## Backing up
@@ -216,7 +216,7 @@ and turns it into signals — see [FIRETV.md](FIRETV.md).
 The whole state is one file:
 
 ```sh
-sqlite3 ~/tv-shelf/data/tvshelf.db ".backup '/tmp/tvshelf-backup.db'"
+sqlite3 ~/tvshelf/data/tvshelf.db ".backup '/tmp/tvshelf-backup.db'"
 ```
 
 Copy that anywhere you like. There is nothing else to back up.

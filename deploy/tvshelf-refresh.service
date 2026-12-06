@@ -4,7 +4,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-WorkingDirectory=%h/tv-shelf
+WorkingDirectory=%h/tvshelf
 EnvironmentFile=%h/.config/tv-shelf/env
 ExecStart=/usr/bin/python3 -m tvshelf.refresh --all
 StandardOutput=append:%h/.local/state/tvshelf/refresh.log

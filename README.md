@@ -56,8 +56,8 @@ what lets it run on a Raspberry Pi as happily as on a cloud VM.
 The full walkthrough is in [docs/SETUP.md](docs/SETUP.md). The short version:
 
 ```sh
-git clone https://github.com/OWNER/tv-shelf.git
-cd tv-shelf
+git clone https://github.com/OWNER/tvshelf.git
+cd tvshelf
 cp examples/config.example.json ~/.config/tv-shelf/config.json   # edit it
 mkdir -p ~/.config/tv-shelf && printf 'TMDB_TOKEN=...\n' > ~/.config/tv-shelf/env && chmod 600 ~/.config/tv-shelf/env
 python -m tvshelf.refresh --all          # catalogue → candidates → recommendations

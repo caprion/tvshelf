@@ -1,0 +1,21 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+      - name: Release check
+        run: python scripts/check_release.py .
+      - name: Import check
+        run: python -c "import tvshelf.server, tvshelf.refresh, tvshelf.addon, tvshelf.capture, tvshelf.evaluate, tvshelf.import_history, tvshelf.migrate_legacy"
