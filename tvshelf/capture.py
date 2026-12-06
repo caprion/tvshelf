@@ -154,7 +154,9 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"watching {args.device} -> {args.server}", flush=True)
     connection_for_status = db.connect()
-    notice.note_job(connection_for_status, "capture", "ok")
+    notice.note_job(connection_for_status, "capture",
+                    "ok" if state.returncode == 0 and state.stdout.strip() == "device"
+                    else "the television is not answering ADB")
     connection_for_status.close()
     while True:
         try:
