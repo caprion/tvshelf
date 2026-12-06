@@ -309,6 +309,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlsplit(self.path)
+        if path.path == "/favicon.ico":
+            # Browsers ask for this even when a favicon is declared; answering with
+            # "no content" keeps the console free of 404 noise.
+            self.send_data(204, "image/svg+xml", b"")
+            return
         if path.path in ASSETS:
             file = WEB / ASSETS[path.path]
             self.send_data(200, f"{mimetypes.guess_type(file.name)[0]}; charset=utf-8", file.read_bytes())
