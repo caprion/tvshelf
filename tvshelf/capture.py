@@ -39,7 +39,7 @@ STREMIO_PACKAGES = ("com.stremio.one", "com.stremio3", "com.stremio.stremio", "c
 VIDEO_PACKAGES = ("com.netflix.mediaclient", "com.amazon.firebat", "in.startv.hotstar",
                   "com.onemainstream.sonyliv.android", "com.apple.android.tv", "com.google.android.youtube",
                   "com.google.android.apps.youtube", "com.mx.player", "com.tivplay", "com.zee5")
-POLL_SECONDS = 30
+POLL_SECONDS = 15
 GRACE_SECONDS = 120
 MEDIA_TITLE = re.compile(r"description=([^,}]+)", re.IGNORECASE)
 TAG = re.compile(r"<([A-Za-z0-9_]+)[^>]*>")
@@ -158,6 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     seen: set[tuple[int, str]] = set()
     last_browsed: tuple[int, str] | None = None
     video_since: float | None = None
+    announced: str | None = None
 
     print(f"watching {args.device} -> {args.server}", flush=True)
     connection_for_status = db.connect()
@@ -194,8 +195,16 @@ def main(argv: list[str] | None = None) -> int:
                     if not args.dry_run:
                         post_event(args.server, last_browsed[0], last_browsed[1], token=args.token)
                     video_since = time.time() + 3600
+                elif time.time() - video_since > GRACE_SECONDS and not last_browsed:
+                    # Something is playing and the agent has no idea what: say so
+                    # rather than silently guessing.
+                    if announced != package:
+                        announced = package
+                        notice.report("capture", f"{package} is playing, but the agent cannot tell what:"
+                                                " no title was seen in Stremio before it started")
             else:
                 video_since = None
+                announced = None
         except KeyboardInterrupt:
             break
         except Exception as error:
