@@ -7,7 +7,7 @@ import os
 import subprocess
 import urllib.error
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -203,6 +203,30 @@ def recommendations(kind: str, limit: int) -> dict:
     with closing(db.connect()) as connection:
         rows = recommend.recommendations(connection, kind, limit)
     return {"results": rows}
+
+
+def pending_watch(provider: str | None) -> int | None:
+    """The title that was opened recently, if any.
+
+    The television will not say what it is playing, so the only reliable
+    attribution is the title we ourselves sent to the app. The provider may
+    be given as a subscription name ("Prime Video") or as the Android package
+    of its television app ("com.amazon.firebat").
+    """
+    name = provider
+    if provider:
+        for subscription, info in subscriptions().items():
+            if info.get("package") == provider:
+                name = subscription
+                break
+    with closing(db.connect()) as connection:
+        query = ("SELECT tmdb_id FROM pending_watches WHERE opened_at > ?"
+                 + (" AND provider = ?" if name else "") +
+                 " ORDER BY opened_at DESC LIMIT 1")
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(timespec="seconds")
+        values = [cutoff] + ([name] if name else [])
+        row = connection.execute(query, values).fetchone()
+    return row["tmdb_id"] if row else None
 
 
 def watchlist(limit: int = 100) -> list[dict]:
@@ -422,13 +446,21 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, json.JSONDecodeError):
             self.send_data(400, "application/json", b'{"error":"Invalid request"}')
             return
-        if not isinstance(payload, dict) or type(payload.get("tmdb_id")) is not int:
+        if not isinstance(payload, dict):
             self.send_data(400, "application/json", b'{"error":"Invalid request"}')
             return
         kind = payload.get("type", "movie")
         if kind not in ("movie", "tv"):
             self.send_data(400, "application/json", b'{"error":"Unknown type"}')
             return
+        tmdb_id = payload.get("tmdb_id")
+        if type(tmdb_id) is not int:
+            # No title: the television is playing something we did not open from
+            # here. If a title was opened recently for this app, that is it.
+            tmdb_id = pending_watch(payload.get("provider"))
+            if tmdb_id is None:
+                self.send_data(200, "application/json", b'{"ok":true,"attributed":false}')
+                return
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with closing(db.connect()) as connection:
             with connection:
@@ -441,7 +473,7 @@ class Handler(BaseHTTPRequestHandler):
                        VALUES (?,?,?,?,?,?)""",
                     ("Fire TV", stamp, payload.get("title") or "Watched on the Fire TV",
                      "Automatic capture", kind, payload["tmdb_id"]))
-                connection.execute("DELETE FROM watchlist WHERE type=? AND tmdb_id=?", (kind, payload["tmdb_id"]))
+                connection.execute("DELETE FROM watchlist WHERE type=? AND tmdb_id=?", (kind, tmdb_id))
         self.send_data(200, "application/json", b'{"ok":true}')
 
     def do_POST(self) -> None:
@@ -496,6 +528,17 @@ class Handler(BaseHTTPRequestHandler):
                 ).fetchone()
             if not movie:
                 raise ValueError("Movie is not listed for that service")
+            # Remember that this title is about to be opened. The television does
+            # not say what it is playing, so this is how a watch gets attributed.
+            with closing(db.connect()) as connection:
+                with connection:
+                    connection.execute(
+                        """INSERT INTO pending_watches (type, tmdb_id, title, provider, opened_at)
+                           VALUES (?,?,?,?,?)
+                           ON CONFLICT(type, tmdb_id) DO UPDATE SET provider=excluded.provider,
+                               opened_at=excluded.opened_at""",
+                        (kind, payload["id"], movie["title"], payload["provider"],
+                         datetime.now(timezone.utc).isoformat(timespec="seconds")))
             tv.open_title(payload["id"], movie["title"], payload["provider"])
             self.send_data(200, "application/json", b'{"ok":true}')
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:

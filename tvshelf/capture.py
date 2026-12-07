@@ -114,10 +114,10 @@ class Matcher:
         return best if best_ratio >= 0.86 else None
 
 
-def post_event(server: str, tmdb_id: int, type_: str, title: str | None = None,
-               token: str | None = None) -> bool:
+def post_event(server: str, tmdb_id: int | None, type_: str, title: str | None = None,
+               token: str | None = None, provider: str | None = None) -> bool:
     payload = json.dumps({"kind": "watched", "tmdb_id": tmdb_id, "type": type_,
-                          "title": title, "source": "firetv"}).encode()
+                          "title": title, "source": "firetv", "provider": provider}).encode()
     headers = {"Content-Type": "application/json"}
     if token:
         headers["X-TV-Shelf-Token"] = token
@@ -196,12 +196,14 @@ def main(argv: list[str] | None = None) -> int:
                         post_event(args.server, last_browsed[0], last_browsed[1], token=args.token)
                     video_since = time.time() + 3600
                 elif time.time() - video_since > GRACE_SECONDS and not last_browsed:
-                    # Something is playing and the agent has no idea what: say so
-                    # rather than silently guessing.
+                    # Something is playing and the agent has no title of its own.
+                    # It still reports it: the service attributes the watch to
+                    # whatever was opened from here, if anything was.
                     if announced != package:
                         announced = package
-                        notice.report("capture", f"{package} is playing, but the agent cannot tell what:"
-                                                " no title was seen in Stremio before it started")
+                        if not args.dry_run:
+                            post_event(args.server, None, "movie", None, package)
+                        print(f"  {package} is playing; the title is unknown", flush=True)
             else:
                 video_since = None
                 announced = None

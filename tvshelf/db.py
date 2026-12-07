@@ -134,6 +134,14 @@ CREATE TABLE IF NOT EXISTS recommendations (
 );
 CREATE INDEX IF NOT EXISTS idx_recommendations_type ON recommendations(type, rank);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS pending_watches (
+    type TEXT NOT NULL,
+    tmdb_id INTEGER NOT NULL,
+    title TEXT,
+    provider TEXT,
+    opened_at TEXT NOT NULL,
+    PRIMARY KEY (type, tmdb_id)
+);
 CREATE TABLE IF NOT EXISTS watchlist (
     type TEXT NOT NULL,
     tmdb_id INTEGER NOT NULL,

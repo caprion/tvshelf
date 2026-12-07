@@ -257,3 +257,42 @@ class NoticeTests(unittest.TestCase):
         self.assertEqual(status["refresh"]["last_result"], "ok")
         self.assertIsNotNone(status["refresh"]["last_run"])
         connection.close()
+
+
+class PendingWatchTests(unittest.TestCase):
+    """A title opened from the interface is remembered, so a watch can be attributed."""
+
+    def setUp(self):
+        self.folder = TemporaryDirectory()
+        self.original_db = db.DEFAULT_DB
+        db.DEFAULT_DB = Path(self.folder.name) / "pending.db"
+        self.connection = db.connect()
+        self.connection.execute(
+            """INSERT INTO titles (type, tmdb_id, title, language, year, genres, rating, votes,
+                                   popularity, overview, updated_at)
+               VALUES ('movie', 1, 'A Film', 'en', 2020, 'Drama', 7.5, 900, 20.0, 'A film.', 'now')""")
+        self.connection.commit()
+
+    def tearDown(self):
+        self.connection.close()
+        db.DEFAULT_DB = self.original_db
+        self.folder.cleanup()
+
+    def test_a_pending_watch_is_found_by_provider_or_package(self):
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self.connection:
+            self.connection.execute(
+                "INSERT INTO pending_watches (type, tmdb_id, title, provider, opened_at)"
+                " VALUES ('movie', 1, 'A Film', 'Prime Video', ?)", (now,))
+        server.pending_watch("Prime Video")
+        self.assertEqual(server.pending_watch("Prime Video"), 1)
+        # The Android package of the app is accepted too.
+        self.assertEqual(server.pending_watch("com.amazon.firebat"), 1)
+
+    def test_an_old_pending_watch_is_not_used(self):
+        with self.connection:
+            self.connection.execute(
+                "INSERT INTO pending_watches (type, tmdb_id, title, provider, opened_at)"
+                " VALUES ('movie', 1, 'A Film', 'Prime Video', '2020-01-01T00:00:00+00:00')")
+        self.assertIsNone(server.pending_watch("Prime Video"))
