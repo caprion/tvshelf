@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from difflib import SequenceMatcher
 
 from . import db, notice
-from .config import config, device
+from .config import config, device, load_env
 from .catalogue import IPv4HTTPSHandler
 import os
 import urllib.request as _urllib
@@ -135,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", default=None,
                         help="where the service is; defaults to the configured address")
+    load_env()  # the token usually lives in the env file, not the environment
     parser.add_argument("--token", default=os.environ.get("TVSHELF_TOKEN", ""),
                         help="shared secret, must match TVSHELF_TOKEN on the server")
     parser.add_argument("--device", default=device())
