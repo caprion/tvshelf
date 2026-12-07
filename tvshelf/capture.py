@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from difflib import SequenceMatcher
 
 from . import db, notice
-from .config import device
+from .config import config, device
 from .catalogue import IPv4HTTPSHandler
 import os
 import urllib.request as _urllib
@@ -133,7 +133,8 @@ def post_event(server: str, tmdb_id: int, type_: str, title: str | None = None,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--server", default="http://127.0.0.1:8765")
+    parser.add_argument("--server", default=None,
+                        help="where the service is; defaults to the configured address")
     parser.add_argument("--token", default=os.environ.get("TVSHELF_TOKEN", ""),
                         help="shared secret, must match TVSHELF_TOKEN on the server")
     parser.add_argument("--device", default=device())
@@ -141,6 +142,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
+    if not args.server:
+        settings = config()
+        host = settings.get("host") or "127.0.0.1"
+        if host in ("0.0.0.0", ""):
+            host = "127.0.0.1"
+        args.server = f"http://{host}:{settings.get('port', 8765)}"
     subprocess.run(["adb", "connect", args.device], capture_output=True, text=True, timeout=20)
     connection = db.connect()
     state = subprocess.run(["adb", "-s", args.device, "get-state"], capture_output=True, text=True, timeout=20)

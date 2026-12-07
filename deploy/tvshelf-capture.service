@@ -6,7 +6,8 @@ After=network-online.target
 Type=simple
 WorkingDirectory=%h/tvshelf
 EnvironmentFile=%h/.config/tv-shelf/env
-ExecStart=/usr/bin/python3 -m tvshelf.capture --server http://127.0.0.1:8765
+# the service address comes from the config file
+ExecStart=/usr/bin/python3 -m tvshelf.capture
 Restart=on-failure
 RestartSec=30
 StandardOutput=append:%h/.local/state/tvshelf/capture.log
