@@ -467,13 +467,14 @@ class Handler(BaseHTTPRequestHandler):
                 connection.execute(
                     """INSERT INTO watched_titles (type, tmdb_id, watched_at) VALUES (?,?,?)
                        ON CONFLICT(type, tmdb_id) DO UPDATE SET watched_at=excluded.watched_at""",
-                    (kind, payload["tmdb_id"], stamp))
+                    (kind, tmdb_id, stamp))
                 connection.execute(
                     """INSERT INTO history (source, started_at, title, detail, type, tmdb_id)
                        VALUES (?,?,?,?,?,?)""",
                     ("Fire TV", stamp, payload.get("title") or "Watched on the Fire TV",
-                     "Automatic capture", kind, payload["tmdb_id"]))
+                     "Automatic capture", kind, tmdb_id))
                 connection.execute("DELETE FROM watchlist WHERE type=? AND tmdb_id=?", (kind, tmdb_id))
+                connection.execute("DELETE FROM pending_watches WHERE type=? AND tmdb_id=?", (kind, tmdb_id))
         self.send_data(200, "application/json", b'{"ok":true}')
 
     def do_POST(self) -> None:
