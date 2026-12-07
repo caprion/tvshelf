@@ -454,6 +454,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_data(400, "application/json", b'{"error":"Unknown type"}')
             return
         tmdb_id = payload.get("tmdb_id")
+        attributed = False
         if type(tmdb_id) is not int:
             # No title: the television is playing something we did not open from
             # here. If a title was opened recently for this app, that is it.
@@ -461,6 +462,15 @@ class Handler(BaseHTTPRequestHandler):
             if tmdb_id is None:
                 self.send_data(200, "application/json", b'{"ok":true,"attributed":false}')
                 return
+            attributed = True
+        title = payload.get("title")
+        if not title:
+            with closing(db.connect()) as connection:
+                row = connection.execute(
+                    "SELECT title FROM titles WHERE type=? AND tmdb_id=?", (kind, tmdb_id)).fetchone() \
+                    or connection.execute(
+                    "SELECT title FROM candidates WHERE type=? AND tmdb_id=?", (kind, tmdb_id)).fetchone()
+            title = row["title"] if row else None
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with closing(db.connect()) as connection:
             with connection:
@@ -471,8 +481,9 @@ class Handler(BaseHTTPRequestHandler):
                 connection.execute(
                     """INSERT INTO history (source, started_at, title, detail, type, tmdb_id)
                        VALUES (?,?,?,?,?,?)""",
-                    ("Fire TV", stamp, payload.get("title") or "Watched on the Fire TV",
-                     "Automatic capture", kind, tmdb_id))
+                    ("Fire TV", stamp, title or "Watched on the Fire TV",
+                     "Automatic capture" if not attributed else "Automatic capture (attributed)",
+                     kind, tmdb_id))
                 connection.execute("DELETE FROM watchlist WHERE type=? AND tmdb_id=?", (kind, tmdb_id))
                 connection.execute("DELETE FROM pending_watches WHERE type=? AND tmdb_id=?", (kind, tmdb_id))
         self.send_data(200, "application/json", b'{"ok":true}')
