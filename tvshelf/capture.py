@@ -202,8 +202,10 @@ def main(argv: list[str] | None = None) -> int:
                     if announced != package:
                         announced = package
                         if not args.dry_run:
-                            post_event(args.server, None, "movie", None, package)
+                            post_event(args.server, None, "movie", None, package, provider=package)
                         print(f"  {package} is playing; the title is unknown", flush=True)
+                        notice.report("capture", f"{package} is playing something that was not opened"
+                                                " from here, so the watch could not be attributed")
             else:
                 video_since = None
                 announced = None
