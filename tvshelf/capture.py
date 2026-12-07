@@ -154,10 +154,9 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"watching {args.device} -> {args.server}", flush=True)
     connection_for_status = db.connect()
+    reachable = state.returncode == 0 and state.stdout.strip() == "device"
     notice.note_job(connection_for_status, "capture",
-                    "ok" if state.returncode == 0 and state.stdout.strip() == "device"
-                    else "the television is not answering ADB")
-    connection_for_status.close()
+                    "ok" if reachable else "the television is not answering ADB")
     while True:
         try:
             package = foreground(args.device)
@@ -195,6 +194,13 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as error:
             print(f"poll failed: {error}", flush=True)
             notice.report("capture", f"the capture agent could not poll the television: {error}")
+        # Keep the job status current: "last run" means the last poll, not the
+        # moment the agent was started.
+        try:
+            notice.note_job(connection_for_status, "capture",
+                            "ok" if reachable else "the television is not answering ADB")
+        except Exception:
+            pass
         if args.once:
             break
         time.sleep(POLL_SECONDS)
