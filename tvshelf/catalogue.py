@@ -83,7 +83,10 @@ class Tmdb:
         raise RuntimeError(f"TMDB request kept failing: {path}")
 
 
-def discover(tmdb: Tmdb, provider_id: int, language: str, max_pages: int, kind: str = "movie") -> tuple[list[dict], bool]:
+def discover(tmdb: Tmdb, provider_id: int, language: str, max_pages: int, kind: str = "movie",
+             region: str | None = None) -> tuple[list[dict], bool]:
+    """Page through a provider's catalogue for one language."""
+    region = region or regions()[0]
     page, total_pages = 1, 1
     results: list[dict] = []
     while page <= min(total_pages, max_pages, 500):
@@ -150,7 +153,7 @@ def build_kind(connection, tmdb: Tmdb, kind: str, max_pages: int = 500, log=prin
         items: list[dict] = []
         complete = True
         for language in languages():
-            batch, language_complete = discover(tmdb, provider_id, language, max_pages, kind)
+            batch, language_complete = discover(tmdb, provider_id, language, max_pages, kind, region)
             items.extend(batch)
             complete = complete and language_complete
         with connection:
