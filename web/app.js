@@ -33,8 +33,9 @@ function stamp() {
   return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-function reportError(where, what, detail) {
-  const entry = { when: stamp(), where, what, detail: detail || '' };
+function reportError(where, what, detail, severity) {
+  const entry = { when: stamp(), where, what, detail: detail || '',
+                  severity: severity || 'error' };
   failures.unshift(entry);
   failures = failures.slice(0, 50);
   panelHidden = false;  // something went wrong: show it again
@@ -54,19 +55,26 @@ window.addEventListener('unhandledrejection', event => {
 });
 
 function renderErrors() {
+  const errors = failures.filter(entry => entry.severity !== 'info');
+  const notices = failures.length - errors.length;
   const count = failures.length;
-  // The panel is open whenever there is something to read, unless it was hidden
-  // on purpose and nothing new has happened since.
-  if (!panelHidden && count > 0) errorPanel.hidden = false;
-  errorBadge.hidden = count === 0;
-  errorBadge.textContent = count ? `⚠ ${count} error${count > 1 ? 's' : ''}` : '';
+  // The panel opens for errors. Information is worth reading but is not a fault,
+  // so it stays out of the way until the panel is opened.
+  if (!panelHidden && errors.length > 0) errorPanel.hidden = false;
+  errorBadge.hidden = errors.length === 0;
+  errorBadge.textContent = errors.length
+    ? `⚠ ${errors.length} error${errors.length > 1 ? 's' : ''}`
+    : (notices ? `· ${notices} note${notices > 1 ? 's' : ''}` : '');
+  errorBadge.classList.toggle('info', errors.length === 0 && notices > 0);
   errorBadge.setAttribute('aria-expanded', String(!errorPanel.hidden));
   errorSummary.textContent = count
-    ? `${count} recorded — newest first`
+    ? `${errors.length} error${errors.length === 1 ? '' : 's'}` +
+      (notices ? `, ${notices} note${notices === 1 ? '' : 's'}` : '') + ' — newest first'
     : '';
   errorList.replaceChildren();
   for (const entry of failures) {
     const item = document.createElement('li');
+    if (entry.severity === 'info') item.className = 'info';
     item.append(text('span', entry.when, 'when'));
     item.append(text('span', entry.where, 'where'));
     item.append(text('span', entry.what, 'what'));
@@ -91,6 +99,7 @@ async function loadServerErrors() {
         where: notice.source,
         what: notice.message + (notice.count > 1 ? ` (x${notice.count})` : ''),
         detail: notice.detail || '',
+        severity: notice.severity || 'error',
         server: true,
       });
     }

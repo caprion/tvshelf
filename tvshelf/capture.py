@@ -206,7 +206,8 @@ def main(argv: list[str] | None = None) -> int:
                             post_event(args.server, None, "movie", None, args.token, provider=package)
                         print(f"  {package} is playing; the title is unknown", flush=True)
                         notice.report("capture", f"{package} is playing something that was not opened"
-                                                " from here, so the watch could not be attributed")
+                                                " from here, so the watch could not be attributed",
+                                      severity="info")
             else:
                 video_since = None
                 announced = None

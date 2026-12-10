@@ -315,9 +315,21 @@ def taste() -> dict:
 
 class Handler(BaseHTTPRequestHandler):
     def log_error(self, format: str, *args) -> None:
-        """Record failures in the notices file, so the interface can show them."""
+        """Record failures in the notices file, so the interface can show them.
+
+        A client that opens a TLS session against the plain-HTTP port is a
+        misconfiguration on the other side, not a fault here: it is reported as
+        information, with the address to use instead.
+        """
         message = format % args if args else format
-        notice.report("server", message)
+        severity = "error"
+        if "Bad request version" in message:
+            severity = "info"
+            settings = config()
+            message = ("a client spoke TLS to the plain-HTTP port and the handshake failed; "
+                       f"it should use http://{settings.get('host')}:{settings.get('port')} "
+                       "or the published HTTPS address")
+        notice.report("server", message, severity=severity)
         super().log_error(format, *args)
 
     def send_data(self, status: int, content_type: str, data: bytes, cors: bool = False) -> None:

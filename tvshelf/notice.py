@@ -52,8 +52,12 @@ def _read_all() -> list[dict]:
     return entries[-MAX_ENTRIES:]
 
 
-def report(source: str, message: str, detail: str | None = None) -> dict:
-    """Record a failure. Identical recent messages are folded into one entry."""
+def report(source: str, message: str, detail: str | None = None, severity: str = "error") -> dict:
+    """Record something that happened.
+
+    ``severity`` is "error" for a failure and "info" for something worth knowing
+    that is not a fault - a client speaking the wrong protocol, a title that could
+    not be attributed. Identical recent messages are folded into one entry."""
     file = path()
     file.parent.mkdir(parents=True, exist_ok=True)
     now = time.time()
@@ -67,7 +71,8 @@ def report(source: str, message: str, detail: str | None = None) -> dict:
                     _write(entries)
                     return entry
                 break
-        entry = {"ts": now, "source": source, "message": message, "detail": detail, "count": 1}
+        entry = {"ts": now, "source": source, "message": message, "detail": detail,
+                 "count": 1, "severity": severity}
         entries.append(entry)
         entries = entries[-MAX_ENTRIES:]
         _write(entries)

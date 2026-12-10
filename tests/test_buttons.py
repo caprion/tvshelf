@@ -296,3 +296,33 @@ class PendingWatchTests(unittest.TestCase):
                 "INSERT INTO pending_watches (type, tmdb_id, title, provider, opened_at)"
                 " VALUES ('movie', 1, 'A Film', 'Prime Video', '2020-01-01T00:00:00+00:00')")
         self.assertIsNone(server.pending_watch("Prime Video"))
+
+
+class SeverityTests(unittest.TestCase):
+    """Errors and notes are different things and are shown as such."""
+
+    def setUp(self):
+        self.folder = TemporaryDirectory()
+        self.original_db = db.DEFAULT_DB
+        db.DEFAULT_DB = Path(self.folder.name) / "severity.db"
+        self.original_data = config.data_dir
+        config.data_dir = lambda: Path(self.folder.name)
+        notice.clear()
+
+    def tearDown(self):
+        notice.clear()
+        config.data_dir = self.original_data
+        db.DEFAULT_DB = self.original_db
+        self.folder.cleanup()
+
+    def test_a_note_is_not_an_error(self):
+        notice.report("capture", "something was noted", severity="info")
+        notice.report("server", "something broke")
+        entries = notice.recent()
+        severities = {entry["message"]: entry["severity"] for entry in entries}
+        self.assertEqual(severities["something was noted"], "info")
+        self.assertEqual(severities["something broke"], "error")
+
+    def test_the_default_is_an_error(self):
+        notice.report("server", "it broke")
+        self.assertEqual(notice.recent()[0]["severity"], "error")

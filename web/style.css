@@ -78,3 +78,7 @@ footer { color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line
 .error-panel .what { color: var(--text); }
 .error-panel .detail { color: var(--muted); font-size: .78rem; margin-top: .2rem;
   word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.error-panel li.info { opacity: .8; }
+.error-panel li.info .where { color: #fbbf24; }
+.error-panel .error-badge.info { background: #422006; border-color: #b45309; color: #fde68a; }
